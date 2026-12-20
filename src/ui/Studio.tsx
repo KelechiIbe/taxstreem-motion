@@ -18,6 +18,8 @@ import { Player } from "./Player";
 import { SceneDirector, type Direction } from "./SceneDirector";
 import { ScriptEditor } from "./ScriptEditor";
 import { TemplatePreview } from "./Templates";
+import { ScreensModal } from "./Screens";
+import { isScreen } from "../runtime/screens";
 
 export interface ProjectRow {
   id: string;
@@ -91,7 +93,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [mixed, setMixed] = useState<AudioBuffer | null>(null);
   const [tab, setTab] = useState<"assets" | "versions" | "renders">("assets");
-  const [modal, setModal] = useState<null | "voice" | "export" | "json" | "style" | "stock" | "image" | "envato">(null);
+  const [modal, setModal] = useState<null | "voice" | "export" | "json" | "style" | "stock" | "image" | "envato" | "screens">(null);
   const [previewTpl, setPreviewTpl] = useState<string | null>(null);
   const [director, setDirector] = useState<{ sceneId: string; index: number; mode: "script" | "video" } | null>(null);
   const [envatoAsk, setEnvatoAsk] = useState<{ query?: string; type?: EnvatoType; sceneId?: string; request?: string } | null>(null);
@@ -177,6 +179,13 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   const format: Format = viewFormat ?? project?.format ?? "9:16";
   const shownVersion = viewing?.n ?? project?.version ?? 0;
   const byId = useMemo(() => new Map(assets.map((a) => [a.id, a])), [assets]);
+  // the product screens library sits beside the team library; only the screens this video uses show in its panels
+  const screens = useMemo(() => assets.filter((a) => isScreen(a.meta)), [assets]);
+  const inUse = useMemo(
+    () => new Set<string>([...(spec ? mediaIds(spec) : []), ...(project?.script?.scenes ?? []).flatMap((s) => s.media ?? []), ...pendingAttach]),
+    [spec, project?.script, pendingAttach],
+  );
+  const ownAssets = useMemo(() => assets.filter((a) => !isScreen(a.meta) || inUse.has(a.id)), [assets, inUse]);
   const voice = spec?.audio?.voice ? byId.get(spec.audio.voice) : undefined;
   const music = spec?.audio?.music ? byId.get(spec.audio.music) : undefined;
 
@@ -528,7 +537,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           {mode === "script" ? (
             <ScriptEditor
               script={project.script}
-              assets={assets}
+              assets={ownAssets}
               blueprint={project.blueprint}
               onBlueprint={(id) => setBlueprint(id).catch((e) => setErr(e.message))}
               onPreview={setPreviewTpl}
@@ -587,7 +596,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           </div>
           {tab === "assets" && (
             <AssetsPanel
-              assets={assets.filter((a) => a.project_id === projectId)}
+              assets={assets.filter((a) => a.project_id === projectId || (isScreen(a.meta) && inUse.has(a.id)))}
               spec={spec}
               script={project.script}
               canDelete={canDelete}
@@ -606,6 +615,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                 setModal("envato");
               }}
               onImage={() => setModal("image")}
+              onScreens={() => setModal("screens")}
               onFiles={onFiles}
             />
           )}
@@ -661,7 +671,9 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           <SceneDirector
             title={`scene ${director.index + 1}`}
             words={words}
-            assets={assets}
+            assets={ownAssets}
+            screens={screens}
+            format={project.format}
             mode={director.mode}
             initial={{ media: sc?.media?.length ? sc.media : fromSpec, motion: sc?.motion ?? "", focus: sc?.focus ?? [] }}
             onUpload={async (f) => {
@@ -696,6 +708,15 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       {modal === "json" && spec && <JsonModal spec={spec} onClose={() => setModal(null)} onSave={async (s, note) => { await saveManual(s, note, "manual"); setModal(null); }} />}
       {modal === "style" && spec && <StyleModal look={spec.look ?? "taxstreem"} palette={spec.palette} onClose={() => setModal(null)} onApply={(l, p) => applyStyle(l, p).catch((e) => setErr(e.message))} />}
       {modal === "stock" && <StockModal format={project.format} onClose={() => setModal(null)} onImport={(item: StockItem) => mediaJob({ kind: "import", item }, "Importing stock")} />}
+      {modal === "screens" && (
+        <ScreensModal
+          screens={screens}
+          format={project.format}
+          onAttach={(ids) => setPendingAttach((p) => [...p, ...ids.filter((id) => !p.includes(id))])}
+          onImported={loadAssets}
+          onClose={() => setModal(null)}
+        />
+      )}
       {modal === "envato" && <EnvatoModal initial={envatoAsk ?? undefined} onClose={() => { setModal(null); setEnvatoAsk(null); }} onAdd={addEnvato} />}
       {modal === "image" && (
         <ImageModal
@@ -722,6 +743,7 @@ function AssetsPanel(p: {
   onStock?: () => void;
   onEnvato: () => void;
   onImage: () => void;
+  onScreens: () => void;
   onFiles: (f: File[], kind?: "audio" | "voice" | "sample") => void;
 }) {
   const [urls, setUrls] = useState<Record<string, string>>({});
@@ -744,7 +766,7 @@ function AssetsPanel(p: {
   const label = (a: AssetRow) => {
     const m = a.meta ?? {};
     const src = m.source === "elevenlabs" ? " · AI image" : "";
-    if (a.kind === "image") return `${m.width ?? "?"}×${m.height ?? "?"}${src}`;
+    if (a.kind === "image") return `${m.width ?? "?"}×${m.height ?? "?"}${src}${isScreen(m) ? " · product screen" : ""}`;
     if (a.kind === "video") return `Clip · ${Number(m.duration ?? 0).toFixed(1)}s${m.hasAudio ? " · sound" : ""}${src}`;
     if (a.kind === "document") {
       const what = m.format === "pdf" ? "PDF" : m.format === "word" ? "Word document" : "Text";
@@ -765,6 +787,7 @@ function AssetsPanel(p: {
         <button className="btn small" onClick={p.onEnvato} title="Search Envato Elements">Envato</button>
         {p.onStock && <button className="btn small" onClick={p.onStock}>Pexels</button>}
         <button className="btn small" onClick={p.onImage}>AI image</button>
+        <button className="btn small" onClick={p.onScreens} title="Real TaxStreem screens, searchable, with where each button and panel sits">Product screens</button>
         <button className="btn small" onClick={() => pick("video/*,.mov,.mp4,.webm,.m4v", "sample")} title="A motion design for Claude to replicate or learn from">+ Sample</button>
         <button className="btn small" onClick={() => pick(DOC_ACCEPT)} title="A brief, notes or an article for Claude to work from: Word, PDF or text">+ Document</button>
       </div>
@@ -793,7 +816,7 @@ function AssetsPanel(p: {
             )}
             <div className="row">
               <button className="link small" onClick={() => p.onUse(a.id)}>Mention in chat</button>
-              {p.canDelete && <button className="link small danger" onClick={() => confirm(`Delete ${a.name}?`) && p.onDelete(a)}>Delete</button>}
+              {p.canDelete && !isScreen(a.meta) && <button className="link small danger" onClick={() => confirm(`Delete ${a.name}?`) && p.onDelete(a)}>Delete</button>}
             </div>
           </div>
         </div>

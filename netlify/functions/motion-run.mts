@@ -12,6 +12,7 @@ import { generateImage, importStock, pexelsSearch, storeAsset, youtubeLinks, you
 import { checkSpec } from "../../src/runtime/validate";
 import { mediaIds } from "../../src/runtime/audioplan";
 import { LOOK_BY_ID } from "../../src/runtime/looks";
+import { describeScreen, devicesFor, isScreen, searchScreens, type ScreenElement } from "../../src/runtime/screens";
 import type { FocusMark, Format, Script, ScriptScene, VideoSpec } from "../../src/runtime/types";
 
 export const config: Config = { background: true };
@@ -81,9 +82,10 @@ export default async (req: Request) => {
       const history = (msgs ?? []).reverse();
       const attachIds: string[] = job.input?.attachments ?? [];
       const latestText = String(job.input?.text ?? "");
-      const docs = await documentBlocks(db, assets, project.id);
-      const visuals = [...docs, ...(await visualBlocks(db, assets, project, attachIds, latestText))];
       const script: Script | null = project.script ?? null;
+      const screenFind = await screenContext(db, assets, project, attachIds, `${latestText}\n${history.filter((m) => m.role === "user").slice(-3).map((m) => m.content).join("\n")}\n${script ? `${script.title} ${script.idea} ${script.scenes.map((sc) => `${sc.onScreen} ${sc.visual}`).join(" ")}` : ""}`);
+      const docs = await documentBlocks(db, assets, project.id);
+      const visuals = [...docs, ...(await visualBlocks(db, assets, project, attachIds, latestText, screenFind.show))];
       const pexelsOn = await getKey(db, "pexels").then(() => true, () => false);
       const waiting = (script?.scenes ?? []).flatMap((sc) => (sc.media ?? []).filter((m) => /^envato:/i.test(m)).map((m) => `${sc.id}: ${m}`));
       const bp = script?.blueprint || project.blueprint || null;
@@ -92,7 +94,8 @@ export default async (req: Request) => {
         bp ? blueprintGuide(bp) : `The team hasn't picked a video template. Templates:\n${blueprintMenu()}`,
         `Pexels stock is ${pexelsOn ? "on: stock: requests in a spec are fetched automatically" : "off: don't use stock: requests; ask for envato: files in the script instead"}.`,
         ...(waiting.length && !isScript ? [`Envato files the script asks for that haven't been added yet (build those scenes without them): ${waiting.join("; ")}.`] : []),
-        `Assets you can use:\n${describeAssets(assets) || "(none uploaded yet)"}`,
+        `Assets you can use:\n${describeAssets(assets.filter((a) => !isScreen(a.meta))) || "(none uploaded yet)"}`,
+        ...(screenFind.text ? [screenFind.text] : []),
         isScript
           ? script
             ? `Current script:\n${JSON.stringify(script)}`
@@ -178,7 +181,7 @@ export default async (req: Request) => {
         { type: "image", source: { type: "base64", media_type: "image/jpeg", data: sheet.toString("base64") } },
         {
           type: "text",
-          text: `Spec:\n${JSON.stringify(project.spec)}\n\nRenderer warnings:\n${(r.warnings ?? []).map((w: string) => `- ${w}`).join("\n") || "(none)"}\n\nAssets:\n${describeAssets(assets)}${project.script?.approvedAt ? `\n\nApproved script:\n${JSON.stringify(project.script)}` : ""}`,
+          text: `Spec:\n${JSON.stringify(project.spec)}\n\nRenderer warnings:\n${(r.warnings ?? []).map((w: string) => `- ${w}`).join("\n") || "(none)"}\n\nAssets:\n${describeAssets(assets.filter((a) => !isScreen(a.meta) || inSpecIds(project).has(a.id)))}${project.script?.approvedAt ? `\n\nApproved script:\n${JSON.stringify(project.script)}` : ""}`,
         },
       ];
       const out = await callTool<{ inspected: string[]; issues: any[]; verdict: string; summary: string; spec?: VideoSpec }>({
@@ -244,11 +247,59 @@ async function documentBlocks(db: SupabaseClient, assets: Asset[], projectId: st
   return out;
 }
 
-async function visualBlocks(db: SupabaseClient, assets: Asset[], project: any, attachIds: string[], text: string): Promise<Block[]> {
+/** Media ids the current video and script use. */
+function inSpecIds(project: any): Set<string> {
   const inSpec = project.spec ? mediaIds(project.spec as VideoSpec) : new Set<string>();
   for (const sc of (project.script?.scenes ?? []) as ScriptScene[]) for (const m of sc.media ?? []) inSpec.add(m);
+  return inSpec;
+}
+
+/**
+ * The product screens library in Claude's context: the screens this video already uses or the team attached, in full
+ * with where their parts sit, then the library screens that best match what the team is asking for, on devices that
+ * suit the format. The best few matches are also shown as pictures.
+ */
+async function screenContext(db: SupabaseClient, assets: Asset[], project: any, attachIds: string[], words: string): Promise<{ text: string; show: string[] }> {
+  const screens = assets.filter((a) => isScreen(a.meta));
+  if (!screens.length) return { text: "", show: [] };
+  const used = inSpecIds(project);
+  const chosen = screens.filter((a) => attachIds.includes(a.id) || used.has(a.id)).slice(0, 10);
+  const devices = devicesFor(project.format);
+  const matches = searchScreens(screens.filter((a) => !chosen.includes(a)), words, { devices, limit: 8 });
+  const elementsOf = async (a: Asset): Promise<ScreenElement[]> => {
+    try {
+      const j = JSON.parse((await download(db, a.meta.labels)).toString("utf8"));
+      return Array.isArray(j?.elements) ? j.elements : [];
+    } catch {
+      return [];
+    }
+  };
+  const lines: string[] = [];
+  for (const a of chosen) lines.push(describeScreen(a.id, a.meta, await elementsOf(a)));
+  const found: string[] = [];
+  for (const [i, a] of matches.entries()) found.push(describeScreen(a.id, a.meta, i < 5 ? await elementsOf(a) : undefined));
+  const text = [
+    `TaxStreem product screens library: ${screens.length} real screens of the live products (Business, Partner Portal, sign-in and account), filled with demo businesses, on desktop, iPhone, Android phone and tablet. They are image assets: use their ids like any uploaded screenshot.`,
+    chosen.length ? `Screens this video uses or the team attached:\n${lines.join("\n")}` : "",
+    found.length
+      ? `Library screens that match the request, for ${devices.join(" or ")} (${project.format}); use them when they show what a scene needs:\n${found.join("\n")}`
+      : chosen.length
+        ? ""
+        : "No library screen matched the request's words; build without screens or ask which part of the product to show.",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  return { text, show: matches.slice(0, 3).map((a) => a.id) };
+}
+
+async function visualBlocks(db: SupabaseClient, assets: Asset[], project: any, attachIds: string[], text: string, showScreens: string[] = []): Promise<Block[]> {
+  const inSpec = inSpecIds(project);
   const fresh = !project.spec?.scenes?.length && !project.script;
   const visual = assets.filter((a) => (a.kind === "image" || a.kind === "video") && (attachIds.includes(a.id) || inSpec.has(a.id) || (fresh && a.project_id === project.id)));
+  for (const id of showScreens) {
+    const a = assets.find((x) => x.id === id);
+    if (a && !visual.includes(a) && visual.length < 8) visual.unshift(a);
+  }
   const refs = assets.filter((a) => a.kind === "reference" && (attachIds.includes(a.id) || a.project_id === project.id)).slice(-2);
   const out: Block[] = [];
   const push = async (label: string, path: string | undefined, mime: string) => {
