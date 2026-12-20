@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { AssetRow } from "../lib/assets";
+import { screenElements } from "../lib/screens";
 import { fileUrl } from "../lib/supabase";
-import type { FocusMark } from "../runtime/types";
+import { devicesFor, isScreen, keyElements, searchScreens, type ScreenElement } from "../runtime/screens";
+import type { FocusMark, Format } from "../runtime/types";
 
 /** What the team decided for one scene: which pictures, where the camera goes, how it moves. */
 export interface Direction {
@@ -27,15 +29,23 @@ export function SceneDirector(p: {
   title: string;
   words?: string;
   assets: AssetRow[];
+  /** The product screens library, to search from here; picked screens join the scene like any picture. */
+  screens?: AssetRow[];
+  format?: Format;
   initial: Direction;
   mode: "script" | "video";
   onUpload: (f: File) => Promise<AssetRow | null>;
   onClose: () => void;
   onApply: (d: Direction) => Promise<void>;
 }) {
-  const pickable = p.assets.filter((a) => a.kind === "image" || a.kind === "video");
-  const others = p.initial.media.filter((m) => !isAsset(p.assets, m));
-  const [media, setMedia] = useState<string[]>(p.initial.media.filter((m) => pickable.some((a) => a.id === m)));
+  const library = (p.screens ?? []).filter((s) => !isAsset(p.assets, s.id));
+  const all = [...p.assets, ...library];
+  const others = p.initial.media.filter((m) => !isAsset(all, m));
+  const [media, setMedia] = useState<string[]>(p.initial.media.filter((m) => all.some((a) => a.id === m && (a.kind === "image" || a.kind === "video"))));
+  const pickable = [...p.assets, ...library.filter((s) => media.includes(s.id))].filter((a) => a.kind === "image" || a.kind === "video");
+  const [find, setFind] = useState("");
+  const found = find.trim() ? searchScreens(library, find, { devices: p.format ? devicesFor(p.format) : undefined, limit: 8 }).filter((s) => !media.includes(s.id)) : [];
+  const [els, setEls] = useState<ScreenElement[]>([]);
   const [motion, setMotion] = useState(p.initial.motion);
   const [focus, setFocus] = useState<FocusMark[]>(p.initial.focus.filter((f) => media.includes(f.asset)));
   const [active, setActive] = useState<string | null>(media[0] ?? null);
@@ -46,12 +56,12 @@ export function SceneDirector(p: {
   const stage = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    for (const a of pickable) {
+    for (const a of [...pickable, ...found]) {
       if (urls[a.id]) continue;
       const path = a.kind === "image" ? a.meta?.preview || a.path : a.meta?.poster;
       if (path) fileUrl(path).then((u) => setUrls((x) => ({ ...x, [a.id]: u })), () => {});
     }
-  }, [p.assets]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [p.assets, find, media]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = (id: string) => {
     if (media.includes(id)) {
@@ -122,6 +132,26 @@ export function SceneDirector(p: {
   };
 
   const activeAsset = pickable.find((a) => a.id === active);
+  // a product screen knows where its headings, buttons and panels are: offer them as ready-made marks
+  useEffect(() => {
+    setEls([]);
+    if (!activeAsset || !isScreen(activeAsset.meta)) return;
+    let live = true;
+    screenElements(activeAsset.meta).then((list) => live && setEls(keyElements(list, 40)), () => {});
+    return () => {
+      live = false;
+    };
+  }, [activeAsset?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const snap = (i: number) => {
+    const e = els[i];
+    if (!e || !active) return;
+    const pad = 0.008;
+    const x = Math.max(0, e.box.x - pad);
+    const y = Math.max(0, e.box.y - pad);
+    const w = Math.min(1 - x, e.box.w + pad * 2);
+    const h = Math.min(1 - y, e.box.h + pad * 2);
+    setFocus([...focus, { asset: active, x: round(x), y: round(y), w: round(w), h: round(h) }].slice(0, 6));
+  };
   const marks = focus.map((f, i) => ({ ...f, n: i + 1 })).filter((f) => f.asset === active);
 
   return (
@@ -148,7 +178,23 @@ export function SceneDirector(p: {
             })}
             <button type="button" className="pick add" onClick={upload} disabled={!!busy}>+ Upload</button>
           </div>
-          {pickable.length === 0 && <span className="muted small">No pictures yet. Upload a screenshot, photo or clip.</span>}
+          {pickable.length === 0 && <span className="muted small">No pictures yet. Upload a screenshot, photo or clip{library.length ? ", or find a product screen below" : ""}.</span>}
+          {library.length > 0 && (
+            <>
+              <input placeholder="Find a product screen, e.g. VAT return, invoices, stock" value={find} onChange={(e) => setFind(e.target.value)} />
+              {found.length > 0 && (
+                <div className="pick-grid">
+                  {found.map((a) => (
+                    <button key={a.id} type="button" className="pick" onClick={() => { toggle(a.id); setFind(""); }} title={a.name}>
+                      {urls[a.id] ? <img src={urls[a.id]} alt={a.name} /> : <span className="muted small">{a.name}</span>}
+                      <span className="badge">{a.meta?.screen}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {find.trim() && !found.length && <span className="muted small">No product screen matches those words.</span>}
+            </>
+          )}
           {others.length > 0 && <span className="muted small">Also requested for this scene: {others.map((o) => o.replace(/^envato:(\w+:)?/, "Envato ").replace(/^stock:(\w+:)?/, "stock ").replace(/^generate:/, "AI image ")).join("; ")}</span>}
         </div>
 
@@ -176,6 +222,14 @@ export function SceneDirector(p: {
                   {drag && <div className="mark drawing" style={box({ x: Math.min(drag.x0, drag.x), y: Math.min(drag.y0, drag.y), w: Math.abs(drag.x - drag.x0), h: Math.abs(drag.y - drag.y0) })} />}
                 </div>
               </div>
+            )}
+            {els.length > 0 && (
+              <select value="" onChange={(e) => e.target.value !== "" && snap(Number(e.target.value))}>
+                <option value="">Add a mark on a part of this screen…</option>
+                {els.map((e, i) => (
+                  <option key={i} value={i}>{e.kind}: {e.label}</option>
+                ))}
+              </select>
             )}
             <span className="muted small">Drag a box over each part you want the camera to move to, in the order it should visit them. Give a box a label to show a callout there.</span>
             {focus.length > 0 && (

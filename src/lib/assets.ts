@@ -16,9 +16,8 @@ export interface AssetRow {
 const extOf = (name: string, fallback: string) => (name.match(/\.([a-z0-9]+)$/i)?.[1] ?? fallback).toLowerCase();
 const uid = () => crypto.randomUUID().slice(0, 8);
 
-/** Uploads a screenshot plus a ≤1568px JPEG preview (what Claude looks at). */
-export async function uploadImage(projectId: string, file: File): Promise<AssetRow> {
-  const bmp = await createImageBitmap(file);
+/** A ≤1568px JPEG of a picture: what Claude looks at, and the studio's thumbnails. */
+export async function jpegPreview(bmp: ImageBitmap): Promise<Blob> {
   const long = Math.max(bmp.width, bmp.height);
   const k = Math.min(1, 1568 / long);
   const c = new OffscreenCanvas(Math.round(bmp.width * k), Math.round(bmp.height * k));
@@ -26,7 +25,13 @@ export async function uploadImage(projectId: string, file: File): Promise<AssetR
   g.fillStyle = "#fff";
   g.fillRect(0, 0, c.width, c.height);
   g.drawImage(bmp, 0, 0, c.width, c.height);
-  const preview = await c.convertToBlob({ type: "image/jpeg", quality: 0.86 });
+  return c.convertToBlob({ type: "image/jpeg", quality: 0.86 });
+}
+
+/** Uploads a screenshot plus a ≤1568px JPEG preview (what Claude looks at). */
+export async function uploadImage(projectId: string, file: File): Promise<AssetRow> {
+  const bmp = await createImageBitmap(file);
+  const preview = await jpegPreview(bmp);
   const id = uid();
   const path = `motion/${projectId}/img-${id}.${extOf(file.name, "png")}`;
   const ppath = `motion/${projectId}/img-${id}-preview.jpg`;
@@ -74,6 +79,7 @@ export async function bitmapFor(a: AssetRow): Promise<ImageBitmap> {
 }
 
 export async function removeAsset(a: AssetRow) {
+  if (a.meta?.library === "screens") throw new Error("Product screens belong to the whole team's library; they are replaced by importing a newer library.");
   check(await sb.from("motion_assets").delete().eq("id", a.id));
   const paths = [...new Set([a.path, a.meta?.preview, a.meta?.poster, a.meta?.sheet, a.meta?.textPath].filter(Boolean))] as string[];
   await sb.storage.from("media").remove(paths);
