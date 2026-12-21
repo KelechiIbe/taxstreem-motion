@@ -14,12 +14,12 @@ export const SFX_KIT: Record<string, KitCue> = {
   whoosh: { prompt: "A short, clean, airy whoosh for a motion graphics transition, smooth and modern, no reverb tail", seconds: 0.8 },
   swish: { prompt: "A very soft, quick air swish for a subtle UI panel sliding, gentle and minimal", seconds: 0.5 },
   tap: { prompt: "A soft, crisp tap on a glass phone screen, a single gentle UI click, dry", seconds: 0.5 },
-  keys: { prompt: "Quiet, light typing on a modern laptop keyboard, about ten soft keystrokes, close and dry", seconds: 1.6 },
+  keys: { prompt: "Close-miked typing on a modern laptop keyboard, about eight crisp, clear keystrokes at a steady pace, dry, no room sound", seconds: 1.6 },
   tick: { prompt: "A soft mechanical counter ticking quickly, small clicks like a rolling odometer, quiet and precise", seconds: 1.3 },
   pop: { prompt: "A soft, friendly UI notification pop, short and rounded, modern app sound", seconds: 0.5 },
   chime: { prompt: "A gentle, clean two-note success chime, warm and modern, for a payment confirmed", seconds: 1.2 },
   shimmer: { prompt: "An airy, delicate sparkle shimmer for a logo reveal, soft and premium, short", seconds: 1.5 },
-  thud: { prompt: "A deep, soft rubber stamp thud on paper, single hit, dry", seconds: 0.6 },
+  thud: { prompt: "A rubber stamp pressed firmly onto paper on a wooden desk, one clear solid thump, close and dry", seconds: 0.6 },
   rise: { prompt: "A short, soft swelling riser into a reveal, smooth and understated, no drums", seconds: 1.2 },
 };
 

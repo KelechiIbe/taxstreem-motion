@@ -194,7 +194,8 @@ export async function generateVideo(
   const aspect = o.aspect === "9:16" ? "9:16" : "16:9";
   const seconds = [4, 6, 8].reduce((a, b) => (Math.abs(b - (o.seconds ?? 6)) < Math.abs(a - (o.seconds ?? 6)) ? b : a), 6);
   await onWait?.("Making the first frame");
-  const start = o.start ?? (await generateImage(key, o.prompt, aspect));
+  // image models like to letter shop signs and aprons; a clip must not carry invented names or words
+  const start = o.start ?? (await generateImage(key, `${o.prompt}. No readable text anywhere: no signs, labels, logos or printed words.`, aspect));
   const res = await fetch("https://api.elevenlabs.io/v1/flows/video", {
     method: "POST",
     headers: { "xi-api-key": key, "content-type": "application/json" },

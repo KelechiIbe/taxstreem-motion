@@ -166,7 +166,8 @@ export async function mix(o: MixInput): Promise<AudioBuffer | null> {
     src.buffer = c.buffer;
     const g = off.createGain();
     const a = Math.max(0, c.at);
-    const level = c.gain * (speaking(a) ? 0.7 : 1);
+    // generated sounds come out anywhere from -1 dB to -40 dB at their peak: bring each to the same peak first
+    const level = c.gain * levelFor(c.buffer!) * (speaking(a) ? 0.7 : 1);
     g.gain.setValueAtTime(level, a);
     const stop = Math.min(end, c.dur ? a + c.dur : a + c.buffer!.duration);
     if (c.dur) {
@@ -178,6 +179,25 @@ export async function mix(o: MixInput): Promise<AudioBuffer | null> {
     src.stop(stop + 0.01);
   }
   return off.startRendering();
+}
+
+const peaks = new WeakMap<AudioBuffer, number>();
+
+/** The gain that brings a sound's peak to -4 dBFS (at most +24 dB, never louder than it is when already hot). */
+function levelFor(buf: AudioBuffer): number {
+  let peak = peaks.get(buf);
+  if (peak === undefined) {
+    peak = 0;
+    for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < d.length; i++) {
+        const v = Math.abs(d[i]);
+        if (v > peak) peak = v;
+      }
+    }
+    peaks.set(buf, peak);
+  }
+  return peak > 1e-4 ? Math.min(16, 0.63 / peak) : 1;
 }
 
 /** Stretches of speech (start, end) in seconds, from a 50ms RMS gate. */
