@@ -74,8 +74,11 @@ export function TemplatePreview(p: { id: string; onClose: () => void; onUse?: (i
           const shelf = await loadScreens().catch(() => []);
           const byKey = new Map(shelf.map((a) => [String(a.meta?.key), a] as const));
           const want = Object.entries(raw.library.assets);
-          if (want.length && want.every(([, key]) => byKey.has(key))) {
-            urls = Object.fromEntries(await Promise.all(want.map(async ([id, key]) => [id, await fileUrl(byKey.get(key)!.path)] as const)));
+          // "<key>#full" asks for the screen's full-page picture
+          const pathOf = (key: string) => (key.endsWith("#full") ? (byKey.get(key.slice(0, -5))?.meta?.full?.path as string | undefined) : byKey.get(key)?.path);
+          if (want.length && want.every(([, key]) => !!pathOf(key))) {
+            // the sample's own photos stay; the product screens come from the library
+            urls = { ...urls, ...Object.fromEntries(await Promise.all(want.map(async ([id, key]) => [id, await fileUrl(pathOf(key)!)] as const))) };
             use = raw.library.spec;
             setOnLibrary(true);
           } else setOnLibrary(false);

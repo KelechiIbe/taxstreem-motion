@@ -59,8 +59,10 @@ const beats = opt("beats") ? JSON.parse(readFileSync(opt("beats"), "utf8")) : un
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml", ".json": "application/json", ".webp": "image/webp", ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime" };
 const server = createServer((req, res) => {
-  const url = decodeURIComponent((req.url || "/").split("?")[0]);
-  const file = local.get(encodeURI(url)) ?? local.get(url) ?? join(dist, url === "/" ? "index.html" : url);
+  const raw = (req.url || "/").split("?")[0];
+  const url = decodeURIComponent(raw);
+  // asset ids can hold "/" and "#" (library keys, full pages), so match the encoded path first
+  const file = local.get(raw) ?? local.get(encodeURI(url)) ?? local.get(url) ?? join(dist, url === "/" ? "index.html" : url);
   if (!existsSync(file) || statSync(file).isDirectory()) {
     res.writeHead(404);
     return res.end();

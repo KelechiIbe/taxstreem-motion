@@ -120,8 +120,8 @@
  },
  "library": {
   "assets": {
-   "prod": "business/iphone/business-inventory-production",
-   "runopen": "business/iphone/business-inventory-production--run-open"
+   "business/iphone/business-inventory-production": "business/iphone/business-inventory-production",
+   "business/iphone/business-inventory-production--run-open": "business/iphone/business-inventory-production--run-open"
   },
   "spec": {
    "version": 1,
@@ -152,17 +152,70 @@
     {
      "id": "journey",
      "type": "flow",
-     "duration": 9,
-     "transition": "push",
+     "duration": 10.4,
      "props": {
-      "kicker": "Inventory",
       "screens": [
-       "prod",
-       "runopen"
+       "business/iphone/business-inventory-production",
+       "business/iphone/business-inventory-production--run-open"
       ],
       "steps": [
        {
-        "at": 1.3,
+        "at": 0.6,
+        "do": "assemble",
+        "caption": "Every run, *in one list*",
+        "parts": [
+         {
+          "x": 0.0462,
+          "y": 0,
+          "w": 0.9077,
+          "h": 0.1256
+         },
+         {
+          "x": 0.0462,
+          "y": 0.1919,
+          "w": 0.0897,
+          "h": 0.0379
+         },
+         {
+          "x": 0.0462,
+          "y": 0.2441,
+          "w": 0.2792,
+          "h": 0.0462
+         },
+         {
+          "x": 0.3459,
+          "y": 0.2453,
+          "w": 0.4766,
+          "h": 0.0438
+         },
+         {
+          "x": 0.0538,
+          "y": 0.3104,
+          "w": 0.1963,
+          "h": 0.0355
+         },
+         {
+          "x": 0.2552,
+          "y": 0.3104,
+          "w": 0.27,
+          "h": 0.0355
+         },
+         {
+          "x": 0.5304,
+          "y": 0.3104,
+          "w": 0.2311,
+          "h": 0.0355
+         },
+         {
+          "x": 0.0462,
+          "y": 0.3661,
+          "w": 0.9077,
+          "h": 0.2532
+         }
+        ]
+       },
+       {
+        "at": 2.9,
         "do": "click",
         "box": {
          "x": 0.046,
@@ -173,13 +226,13 @@
         "caption": "Open a production run"
        },
        {
-        "at": 1.65,
+        "at": 3.25,
         "do": "go",
-        "to": "runopen",
+        "to": "business/iphone/business-inventory-production--run-open",
         "via": "grow"
        },
        {
-        "at": 2.5,
+        "at": 4.1,
         "do": "count",
         "box": {
          "x": 0.51,
@@ -192,7 +245,7 @@
         "caption": "Every material, *costed*"
        },
        {
-        "at": 4.6,
+        "at": 6.2,
         "do": "lift",
         "box": {
          "x": 0.044,
@@ -204,7 +257,7 @@
         "caption": "Nothing goes missing"
        },
        {
-        "at": 7.0,
+        "at": 8.5,
         "do": "point",
         "box": {
          "x": 0.041,
@@ -213,10 +266,12 @@
          "h": 0.045
         },
         "label": "Record output",
-        "caption": "Close the run when it's done"
+        "caption": "Close the run when done"
        }
-      ]
-     }
+      ],
+      "kicker": "Inventory"
+     },
+     "transition": "push"
     },
     {
      "id": "result",

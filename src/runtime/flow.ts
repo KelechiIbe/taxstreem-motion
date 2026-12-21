@@ -3,8 +3,10 @@
 // The cursor (a fingertip on phones) presses real buttons cut out of the screenshot, fields take
 // typed text, figures roll up and land on the screenshot's own pixels, cards lift out of the page,
 // and the next screen arrives as a side sheet, a pop-up growing from the clicked button, a page
-// push or a dissolve. The camera follows the action: wide, in on each step, wide again when the
-// screen changes. Every frame is a pure function of t; pixel measurements are cached per picture.
+// push or a dissolve. A screen can build itself from its parts (cards, rows and charts rising into
+// place in reading order), and a full-page picture scrolls inside the device. The camera follows
+// the action: wide, in on each step, wide again when the screen changes. Every frame is a pure
+// function of t; pixel measurements are cached per picture.
 //
 // Ideas, credited: every action causes a visible change, one actor carries across screens, parts
 // lift out of a recognisable screen, the camera leaves fast and lands slow (motion-video-kit by
@@ -26,8 +28,8 @@ interface Box {
   h: number;
 }
 type Via = "sheet" | "grow" | "push" | "fade" | "cut";
-type Kind = "click" | "type" | "count" | "lift" | "point" | "toast" | "go";
-const KINDS: Kind[] = ["click", "type", "count", "lift", "point", "toast", "go"];
+type Kind = "click" | "type" | "count" | "lift" | "point" | "toast" | "go" | "assemble" | "scroll";
+const KINDS: Kind[] = ["click", "type", "count", "lift", "point", "toast", "go", "assemble", "scroll"];
 
 interface Step {
   i: number;
@@ -46,6 +48,10 @@ interface Step {
   decimals: number;
   until: number;
   zoom?: number;
+  /** assemble: the parts that build the screen (none: found from the picture). */
+  parts?: Box[];
+  /** scroll: where the page comes to rest, 0 (top) to 1 (bottom). */
+  scrollTo?: number;
 }
 
 interface Go {
@@ -69,6 +75,19 @@ interface Plan {
   steps: Step[];
   goes: Go[];
   captions: Caption[];
+  /** Per screen: full-page pictures taller than the device window scroll inside it (filled in by the template). */
+  pages?: Page[];
+}
+
+/** A screen's page inside the device window. Heights are in units of the page width. */
+interface Page {
+  tall: boolean;
+  /** page height / width */
+  ar: number;
+  /** window height / width */
+  win: number;
+  /** scroll targets over time, 0 = top, 1 = bottom */
+  keys: { at: number; to: number }[];
 }
 
 /** A picture placed on the stage: image fraction (nx, ny) lands at (dx + nx·dw, dy + ny·dh). */
@@ -81,6 +100,8 @@ interface Place {
   ui?: number;
   /** The device screen: labels stay inside it. */
   view?: { x: number; y: number; w: number; h: number };
+  /** Already placed for a whole picture (a pop-up growing): don't scroll it. */
+  fixed?: boolean;
 }
 
 const num = (v: unknown, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(+v) ? +v : d);
@@ -146,6 +167,14 @@ export function planFlow(p: Record<string, any>, d: number): Plan {
       until: 0,
       zoom: s.zoom !== undefined && Number.isFinite(+s.zoom) ? clamp(+s.zoom, 1, 3) : undefined,
     };
+    if (kind === "assemble") {
+      const parts = arr(s.parts).map(toBox).filter((b): b is Box => !!b);
+      if (parts.length) st.parts = parts.slice(0, 24);
+    }
+    if (kind === "scroll") {
+      const to = num(s.to, NaN);
+      if (Number.isFinite(to)) st.scrollTo = clamp(to);
+    }
     if (kind === "go") {
       const to = typeof s.to === "number" ? clamp(Math.round(s.to), 0, screens.length - 1) : screens.findIndex((x) => x.id === str(s.to ?? s.screen ?? s.image));
       if (to < 0 || to === cur) continue;
@@ -166,7 +195,8 @@ export function planFlow(p: Record<string, any>, d: number): Plan {
     const given = num(raw.find((r) => r.i === st.i)?.s.until, NaN);
     // a lifted or marked part settles before the camera sets off for the next action
     const clear = next ? next.at - (next.kind === "click" || next.kind === "type" ? 0.95 : next.kind === "go" ? 0.15 : 0.6) : Infinity;
-    const def = st.kind === "toast" ? st.at + 2.6 : st.kind === "lift" ? Math.min(st.at + 2.2, clear) : st.kind === "point" ? Math.min(st.at + 2.4, clear) : st.at + 0.6;
+    const def =
+      st.kind === "toast" ? st.at + 2.6 : st.kind === "lift" ? Math.min(st.at + 2.2, clear) : st.kind === "point" ? Math.min(st.at + 2.4, clear) : st.kind === "assemble" ? st.at + 1.4 : st.at + 0.6;
     st.until = Number.isFinite(given) && given > st.at ? given : Math.max(st.at + 0.8, def);
   }
   captions.sort((a, b) => a.at - b.at);
@@ -432,9 +462,7 @@ export const flow: Template = (c) => {
     c.warn(`Scene "${c.scene.id}" (flow) needs props.screens with at least one screenshot.`);
     return;
   }
-  const first = plan.screens[0].id;
-  const info = c.mediaInfo(first);
-  const ar = info ? info.width / info.height : 16 / 10;
+  const ar = windowAspect(c, plan, p);
   const kind: FrameKind = (["browser", "phone", "none"].includes(str(p.frame)) ? str(p.frame) : ar < 0.8 ? "phone" : "browser") as FrameKind;
   const phone = kind === "phone";
 
@@ -483,6 +511,7 @@ export const flow: Template = (c) => {
   const pic = { x: probe.x, y: probe.y + BAR * probe.w, w: probe.w, h: probe.h - BAR * probe.w };
   const bw = crop ? Math.max(probe.w, probe.h * ar) : probe.w;
   const bh = crop ? bw / ar : probe.h;
+  planPages(c, plan, phone ? pic.h / pic.w : bh / bw);
 
   // ---- camera: wide, in on each step, wide again when the screen changes
   const clampC = (v: number, visible: number) => (visible >= 1 ? 0.5 : clamp(v, visible / 2, 1 - visible / 2));
@@ -494,8 +523,13 @@ export const flow: Template = (c) => {
       keys.push(wideKey(st.at - 0.05));
       continue;
     }
+    // a screen building itself or a page scrolling reads best from wide
+    if (st.kind === "assemble" || st.kind === "scroll") {
+      if (!camOff) keys.push(wideKey(Math.max(0, st.at - 0.1)));
+      continue;
+    }
     if (!st.box || camOff || st.kind === "toast") continue;
-    const b = focusBox(c, plan, st);
+    const b = winBox(plan, st, focusBox(c, plan, st));
     const lead = st.kind === "click" || st.kind === "type" ? 0.8 : 0.55;
     let z: number;
     if (phone) z = st.zoom ?? clamp(Math.min((0.55 * area.w) / (b.w * probe.w), (0.42 * area.h) / (b.h * pic.h)), 1, 1.45);
@@ -561,7 +595,8 @@ export const flow: Template = (c) => {
       g.translate(o.x, o.y);
       g.scale(z, z);
     }
-    const shell = deviceShell(c, g, kind, fx, fy, fw, fh, str(plan.screens[0].url, "app.taxstreem.com"));
+    // the browser bar shows the address of the screen showing now
+    const shell = deviceShell(c, g, kind, fx, fy, fw, fh, str(plan.screens[screenAt(plan, t)]?.url || plan.screens[0].url, "app.taxstreem.com"));
     const scr = shell.screen;
     const base: Place = phone
       ? { dx: scr.x, dy: scr.y + BAR * scr.w, dw: scr.w, dh: scr.h - BAR * scr.w, ui: 1 / z, view: scr }
@@ -582,6 +617,230 @@ export const flow: Template = (c) => {
   };
   D.tilted(ctx, s, { x: fx, y: fy, w: fw, h: fh }, tilt, device as (g: OffscreenCanvasRenderingContext2D) => void);
 };
+
+// ---------------------------------------------------------------- full pages and scrolling
+
+/** Library full-page pictures are named "<asset id>#full"; their width tells the device they came from. */
+const isFull = (id: string) => /#full$/.test(id);
+
+/**
+ * The device window's width / height. It comes from the first screen-sized picture; a flow made only of
+ * full pages takes it from the page width (the library's desktop, tablet, iPhone and Android captures),
+ * unless props.window gives it.
+ */
+function windowAspect(c: SceneCtx, plan: Plan, p: Record<string, any>): number {
+  const given = Number(p.window);
+  if (Number.isFinite(given) && given > 0.3 && given < 3) return given;
+  for (const sc of plan.screens) {
+    if (isFull(sc.id)) continue;
+    const info = c.mediaInfo(sc.id);
+    if (info) return info.width / info.height;
+  }
+  const info = c.mediaInfo(plan.screens[0].id);
+  if (!info) return 16 / 10;
+  const ar = info.width / info.height;
+  if (!isFull(plan.screens[0].id) && ar >= 0.4) return ar;
+  const w = info.width;
+  return w >= 2200 ? 1.6 : w >= 1400 ? 820 / 1180 : w >= 1120 ? 390 / 844 : w >= 900 ? 412 / 915 : Math.max(ar, 0.46);
+}
+
+/**
+ * Pictures taller than the window scroll inside it. The page moves to each scroll step's target, and
+ * on its own to any part a click, a typed field, a figure, a mark or a lift needs, shortly before it.
+ */
+function planPages(c: SceneCtx, plan: Plan, win: number) {
+  const pages: Page[] = plan.screens.map((sc) => {
+    const info = c.mediaInfo(sc.id);
+    const ar = info ? info.height / info.width : win;
+    return { tall: ar > win * 1.08, ar, win, keys: [] };
+  });
+  const cur = pages.map(() => 0);
+  const last = pages.map(() => -9);
+  for (const st of plan.steps) {
+    const pg = pages[st.screen];
+    if (!pg?.tall) continue;
+    const range = pg.ar - pg.win;
+    const centre = (b: Box) => clamp(((b.y + b.h / 2) * pg.ar - pg.win / 2) / range);
+    if (st.kind === "scroll") {
+      const to = st.scrollTo ?? (st.box ? centre(st.box) : cur[st.screen]);
+      pg.keys.push({ at: st.at, to });
+      cur[st.screen] = to;
+      last[st.screen] = st.at;
+      continue;
+    }
+    if (!st.box || st.kind === "toast" || st.kind === "go" || st.kind === "assemble") continue;
+    const top = cur[st.screen] * range;
+    const m = 0.06 * pg.win;
+    const y0 = st.box.y * pg.ar;
+    const y1 = (st.box.y + st.box.h) * pg.ar;
+    if (y0 >= top + m && y1 <= top + pg.win - m) continue;
+    const at = Math.max(st.at - (st.kind === "click" || st.kind === "type" ? 1.6 : 1.2), last[st.screen] + 0.5, 0.2);
+    const to = centre(st.box);
+    pg.keys.push({ at, to });
+    cur[st.screen] = to;
+    last[st.screen] = at;
+  }
+  plan.pages = pages;
+}
+
+/** Where the window sits on a tall page at t: 0 at the top, 1 at the bottom (moving). */
+function scrollAt(pg: Page | undefined, t: number): number {
+  if (!pg?.tall || !pg.keys.length) return 0;
+  return clamp(springSteps(t, 0, pg.keys, 1.1 * M().settle));
+}
+
+/** Where the window is headed at t (the latest target, not the moving value): aims the camera and the cursor. */
+function scrollPlanned(pg: Page | undefined, t: number): number {
+  let v = 0;
+  for (const k of pg?.keys ?? []) if (k.at <= t) v = k.to;
+  return v;
+}
+
+/** A step's box (in fractions of its page) in fractions of the device window, at the scroll planned for it. */
+function winBox(plan: Plan, st: Step, b: Box): Box {
+  const pg = plan.pages?.[st.screen];
+  if (!pg?.tall) return b;
+  const sc = scrollPlanned(pg, st.at);
+  return { x: b.x, y: (b.y * pg.ar - sc * (pg.ar - pg.win)) / pg.win, w: b.w, h: (b.h * pg.ar) / pg.win };
+}
+
+/** The whole page placed under the window at t; screen-sized pictures fill the window as they are. */
+function pagePlace(plan: Plan, i: number, win: Place, t: number): Place {
+  const pg = plan.pages?.[i];
+  if (!pg?.tall || win.fixed) return win;
+  return { ...win, dy: win.dy - scrollAt(pg, t) * win.dw * (pg.ar - pg.win), dh: win.dw * pg.ar };
+}
+
+// ---------------------------------------------------------------- a screen building itself
+
+/**
+ * The parts of a screenshot when none were given: blocks that stand out from the page background,
+ * found on a small copy of the picture. Side bars and top bars stay where they are.
+ */
+const partsCache = new Map<string, Box[]>();
+function detectParts(img: Img, key: string): Box[] {
+  const hit = partsCache.get(key);
+  if (hit) return hit;
+  let out: Box[] = [];
+  try {
+    const { data, w, h } = readPixels(img, 0, 0, img.width, img.height, 200);
+    const bg = modeColour(data, w, h, () => true) ?? [255, 255, 255];
+    const on = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      const o = i * 4;
+      if (Math.abs(data[o] - bg[0]) + Math.abs(data[o + 1] - bg[1]) + Math.abs(data[o + 2] - bg[2]) > 14) on[i] = 1;
+    }
+    // close small gaps so a card's text and border join into one block
+    const grown = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        if (!on[y * w + x]) continue;
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            const yy = y + dy;
+            const xx = x + dx;
+            if (yy >= 0 && yy < h && xx >= 0 && xx < w) grown[yy * w + xx] = 1;
+          }
+      }
+    const seen = new Uint8Array(w * h);
+    const boxes: Box[] = [];
+    const stack: number[] = [];
+    for (let i0 = 0; i0 < w * h; i0++) {
+      if (!grown[i0] || seen[i0]) continue;
+      let x0 = w;
+      let y0 = h;
+      let x1 = 0;
+      let y1 = 0;
+      seen[i0] = 1;
+      stack.push(i0);
+      while (stack.length) {
+        const i = stack.pop()!;
+        const x = i % w;
+        const y = (i - x) / w;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        const nb = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1];
+        for (const j of nb) if (j >= 0 && grown[j] && !seen[j]) {
+          seen[j] = 1;
+          stack.push(j);
+        }
+      }
+      boxes.push({ x: x0 / w, y: y0 / h, w: (x1 + 1 - x0) / w, h: (y1 + 1 - y0) / h });
+    }
+    const chrome = (b: Box) => (b.x < 0.01 && b.h > 0.6) || (b.y < 0.01 && b.w > 0.6) || b.w * b.h > 0.6;
+    out = cleanParts(boxes.filter((b) => b.w * b.h > 0.002 && !chrome(b)));
+  } catch {
+    out = [];
+  }
+  partsCache.set(key, out);
+  return out;
+}
+
+/** Parts in reading order (rows, then left to right), without parts inside other parts, at most 18. */
+export function cleanParts(list: Box[], max = 18): Box[] {
+  const inside = (a: Box, b: Box) => a !== b && a.x >= b.x - 0.002 && a.y >= b.y - 0.002 && a.x + a.w <= b.x + b.w + 0.002 && a.y + a.h <= b.y + b.h + 0.002;
+  let keep = list.filter((a) => !list.some((b) => inside(a, b) && !(inside(b, a) && list.indexOf(b) > list.indexOf(a))));
+  if (keep.length > max) keep = [...keep].sort((a, b) => b.w * b.h - a.w * a.h).slice(0, max);
+  return keep.sort((a, b) => Math.round(a.y * 24) - Math.round(b.y * 24) || a.x - b.x);
+}
+
+/**
+ * The screen builds itself: each part rises into its place in reading order while the page behind waits.
+ * Figures that will roll (counts) ride inside their part; returns the counts it took care of this frame.
+ */
+function drawAssemble(c: SceneCtx, ctx: Ctx, st: Step, img: Img, id: string, pl: Place, counts: Step[]): Set<Step> {
+  const { t, s } = c;
+  const held = new Set<Step>();
+  const parts = st.parts ? cleanParts(st.parts, 24) : detectParts(img, id);
+  if (!parts.length) return held;
+  const stag = Math.min(0.085, 1.05 / parts.length);
+  const prog = parts.map((_, j) => spCalm(t - (st.at + j * stag), 0.62));
+  if (prog.every((q) => q >= 0.997)) return held;
+  const holder = (cs: Step) => {
+    const bx = cs.box!.x + cs.box!.w / 2;
+    const by = cs.box!.y + cs.box!.h / 2;
+    return parts.findIndex((b) => bx >= b.x && bx <= b.x + b.w && by >= b.y && by <= b.y + b.h);
+  };
+  const e = 2 * (pl.dw / img.width);
+  // first clear every part still on its way, so a moving part never shows its own copy beneath it
+  parts.forEach((b, j) => {
+    if (prog[j] >= 0.997) return;
+    const r = rectOf(pl, b);
+    ctx.fillStyle = ringColour(img, id, b);
+    ctx.fillRect(r.x - e, r.y - e, r.w + 2 * e, r.h + 2 * e);
+  });
+  const lift = 26 * s.u * (pl.ui ?? 1);
+  for (const cs of counts) {
+    const j = holder(cs);
+    if (j >= 0 && prog[j] < 0.997) held.add(cs);
+  }
+  parts.forEach((b, j) => {
+    const q = prog[j];
+    if (q <= 0.001 || q >= 0.997) return;
+    const r = rectOf(pl, b);
+    const sc = 0.965 + 0.035 * q;
+    const w = r.w * sc;
+    const h = r.h * sc;
+    const x = r.x + (r.w - w) / 2;
+    const y = r.y + (r.h - h) / 2 + (1 - q) * lift;
+    ctx.save();
+    ctx.globalAlpha *= clamp(q * 1.6);
+    ctx.drawImage(img, b.x * img.width, b.y * img.height, b.w * img.width, b.h * img.height, x, y, w, h);
+    const ride = counts.filter((cs) => held.has(cs) && holder(cs) === j);
+    if (ride.length) {
+      // the same picture placement, moved and scaled with the part
+      const mp: Place = { ...pl, dx: x + (pl.dx - r.x) * sc, dy: y + (pl.dy - r.y) * sc, dw: pl.dw * sc, dh: pl.dh * sc };
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.clip();
+      for (const cs of ride) drawCount(c, ctx, cs, img, id, mp, mp.dw / img.width);
+    }
+    ctx.restore();
+  });
+  return held;
+}
 
 /** What the camera frames for a step: the figure or the start of the field rather than the whole panel. */
 function focusBox(c: SceneCtx, plan: Plan, st: Step): Box {
@@ -783,7 +1042,7 @@ function drawScreens(c: SceneCtx, ctx: Ctx, plan: Plan, base: Place, shell: Shel
   ctx.globalAlpha *= clamp(q * 2.2 - 0.15);
   const dw = R.w / B.w;
   const dh = R.h / B.h;
-  drawContent(c, ctx, plan, g.to, { dx: R.x - B.x * dw, dy: R.y - B.y * dh, dw, dh });
+  drawContent(c, ctx, plan, g.to, { dx: R.x - B.x * dw, dy: R.y - B.y * dh, dw, dh, fixed: true });
   ctx.restore();
 }
 
@@ -822,21 +1081,34 @@ function sheetEdge(img: Img | undefined, key: string, box: Box): number {
 }
 
 /** One screen with everything happening on it: rolling figures, typed text, pressed buttons, marks and lifted parts. */
-function drawContent(c: SceneCtx, ctx: Ctx, plan: Plan, i: number, pl: Place) {
+function drawContent(c: SceneCtx, ctx: Ctx, plan: Plan, i: number, win: Place) {
   const id = plan.screens[i]?.id;
   const m = c.media(id);
   const img = m?.source as Img | undefined;
   if (!img) {
     if (!c.mediaInfo(id)) c.warn(`Scene "${c.scene.id}": screen "${str(id, "(none)")}" isn't uploaded yet.`);
     ctx.fillStyle = "#EEF0F4";
-    ctx.fillRect(pl.dx, pl.dy, pl.dw, pl.dh);
+    ctx.fillRect(win.dx, win.dy, win.dw, win.dh);
     return;
+  }
+  // a full page taller than the window scrolls inside it
+  const pl = pagePlace(plan, i, win, c.t);
+  const tall = pl !== win;
+  if (tall) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(win.dx, win.dy, win.dw, win.dh);
+    ctx.clip();
   }
   ctx.drawImage(img, pl.dx, pl.dy, pl.dw, pl.dh);
   const mine = plan.steps.filter((st) => st.screen === i && st.box);
   const k = pl.dw / img.width;
+  const asm = plan.steps.find((st) => st.kind === "assemble" && st.screen === i);
+  // figures inside a part that is still rising travel with it (drawn by the assemble)
+  const waiting = asm ? drawAssemble(c, ctx, asm, img, id!, pl, mine.filter((st) => st.kind === "count")) : null;
+  if (tall) ctx.restore();
   for (const st of mine) {
-    if (st.kind === "count") drawCount(c, ctx, st, img, id!, pl, k);
+    if (st.kind === "count" && !waiting?.has(st)) drawCount(c, ctx, st, img, id!, pl, k);
     else if (st.kind === "type") drawTyping(c, ctx, st, img, id!, pl, k);
   }
   for (const st of mine) if (st.kind === "click") drawPress(c, ctx, st, img, id!, pl);
@@ -1090,7 +1362,10 @@ function drawActor(c: SceneCtx, ctx: Ctx, plan: Plan, base: Place, z: number, ph
   const u = s.u;
   const acts = plan.steps.filter((st) => (st.kind === "click" || st.kind === "type") && st.box);
   if (!acts.length) return;
-  const target = (st: Step) => ({ x: st.box!.x + st.box!.w * 0.55, y: st.box!.y + st.box!.h * (st.kind === "type" ? 0.55 : 0.6) });
+  const target = (st: Step) => {
+    const b = winBox(plan, st, st.box!);
+    return { x: b.x + b.w * 0.55, y: b.y + b.h * (st.kind === "type" ? 0.55 : 0.6) };
+  };
   if (phone) {
     for (const st of acts) {
       if (t < st.at - 0.42 || t > st.at + 0.6) continue;

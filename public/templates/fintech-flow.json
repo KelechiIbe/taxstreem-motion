@@ -15,7 +15,7 @@
    "props": {
     "mode": "type",
     "lines": [
-     "Still typing *invoices* into Excel?"
+     "Still rebuilding *VAT* in Excel?"
     ]
    },
    "theme": "dark"
@@ -27,7 +27,7 @@
    "props": {
     "logo": true,
     "headline": "TaxStreem",
-    "sub": "AI-powered tax filing"
+    "sub": "Books and tax, filed with NRS"
    },
    "theme": "dark",
    "transition": "whip"
@@ -40,11 +40,11 @@
     "mode": "scroll",
     "lines": [
      {
-      "text": "Snap one receipt",
+      "text": "Upload one statement",
       "at": 0.15
      },
      {
-      "text": "or *a thousand*",
+      "text": "or *a year of them*",
       "at": 1.3
      }
     ]
@@ -137,10 +137,10 @@
     "kind": "status",
     "heading": "Checks",
     "right": "Status",
-    "title": "Filing With FIRS",
+    "title": "Filing With NRS",
     "items": [
      {
-      "text": "Reading 214 invoices",
+      "text": "Reading the bank lines",
       "icon": "file-text"
      },
      {
@@ -148,8 +148,8 @@
       "icon": "calculator"
      },
      {
-      "text": "Submitting the return",
-      "icon": "landmark"
+      "text": "Waiting for your approval",
+      "icon": "user-check"
      }
     ]
    },
@@ -175,7 +175,7 @@
    "props": {
     "mode": "build",
     "lines": [
-     "Save time. *Avoid errors.*"
+     "Less typing. *No scramble.*"
     ]
    }
   },
@@ -184,13 +184,363 @@
    "type": "cta",
    "duration": 3,
    "props": {
-    "headline": "File Your VAT In Minutes",
+    "headline": "Your VAT, Ready Before The 21st",
     "highlight": [
-     "Minutes"
+     "21st"
     ],
     "cta": "Start free"
    },
    "transition": "mark"
   }
- ]
+ ],
+ "library": {
+  "assets": {
+   "business/desktop/business-books-inbox": "business/desktop/business-books-inbox",
+   "business/desktop/business-vat": "business/desktop/business-vat",
+   "business/desktop/business-vat--nrs-layout": "business/desktop/business-vat--nrs-layout"
+  },
+  "spec": {
+   "version": 1,
+   "title": "Fintech Flow sample",
+   "format": "16:9",
+   "look": "glass",
+   "scenes": [
+    {
+     "id": "pain",
+     "type": "sentence",
+     "duration": 3.4,
+     "props": {
+      "mode": "type",
+      "lines": [
+       "Still rebuilding *VAT* in Excel?"
+      ]
+     },
+     "theme": "dark"
+    },
+    {
+     "id": "brand",
+     "type": "title",
+     "duration": 2.6,
+     "props": {
+      "logo": true,
+      "headline": "TaxStreem",
+      "sub": "Books and tax, filed with NRS"
+     },
+     "theme": "dark",
+     "transition": "whip"
+    },
+    {
+     "id": "action",
+     "type": "sentence",
+     "duration": 3,
+     "props": {
+      "mode": "scroll",
+      "lines": [
+       {
+        "text": "Upload one statement",
+        "at": 0.15
+       },
+       {
+        "text": "or *a year of them*",
+        "at": 1.3
+       }
+      ]
+     },
+     "theme": "dark",
+     "transition": "push"
+    },
+    {
+     "id": "read",
+     "type": "doc",
+     "duration": 6,
+     "props": {
+      "before": "Atlas reads",
+      "after": "every bank line",
+      "values": [
+       {
+        "label": "Paid to",
+        "value": "Emeka & Sons"
+       },
+       {
+        "label": "Amount",
+        "value": "₦1,850,000"
+       },
+       {
+        "label": "Account",
+        "value": "Purchases"
+       }
+      ]
+     },
+     "theme": "dark",
+     "transition": "through"
+    },
+    {
+     "id": "turn",
+     "type": "sentence",
+     "duration": 2.6,
+     "props": {
+      "mode": "build",
+      "sparkles": true,
+      "lines": [
+       "Unsure? It *asks* {icon:sparkles}"
+      ]
+     },
+     "theme": "light",
+     "transition": "star"
+    },
+    {
+     "id": "review",
+     "type": "flow",
+     "duration": 7.4,
+     "props": {
+      "screens": [
+       {
+        "image": "business/desktop/business-books-inbox",
+        "url": "app.taxstreem.com/books/inbox"
+       }
+      ],
+      "steps": [
+       {
+        "at": 0.6,
+        "do": "assemble",
+        "caption": "Atlas asks, *in plain words*",
+        "parts": [
+         {
+          "x": 0.2056,
+          "y": 0.0222,
+          "w": 0.1046,
+          "h": 0.0344
+         },
+         {
+          "x": 0.2097,
+          "y": 0.1122,
+          "w": 0.0722,
+          "h": 0.0356
+         },
+         {
+          "x": 0.2861,
+          "y": 0.1122,
+          "w": 0.0857,
+          "h": 0.0356
+         },
+         {
+          "x": 0.85,
+          "y": 0.1111,
+          "w": 0.1236,
+          "h": 0.0378
+         },
+         {
+          "x": 0.2097,
+          "y": 0.1711,
+          "w": 0.7639,
+          "h": 0.6876
+         },
+         {
+          "x": 0.2097,
+          "y": 0.8698,
+          "w": 0.7639,
+          "h": 0.1302
+         },
+         {
+          "x": 0.9542,
+          "y": 0.9211,
+          "w": 0.0313,
+          "h": 0.0556
+         }
+        ]
+       },
+       {
+        "at": 2.8,
+        "do": "point",
+        "label": "Best guess, 55% sure",
+        "box": {
+         "x": 0.2243,
+         "y": 0.2989,
+         "w": 0.7347,
+         "h": 0.0609
+        }
+       },
+       {
+        "at": 5,
+        "do": "click",
+        "caption": "You decide. *It posts.*",
+        "box": {
+         "x": 0.2243,
+         "y": 0.7154,
+         "w": 0.0467,
+         "h": 0.0356
+        }
+       },
+       {
+        "at": 5.4,
+        "do": "toast",
+        "text": "Posted",
+        "sub": "Emeka & Sons · ₦1,850,000"
+       }
+      ],
+      "kicker": "Books inbox"
+     },
+     "transition": "through"
+    },
+    {
+     "id": "approve",
+     "type": "flow",
+     "duration": 7.2,
+     "props": {
+      "screens": [
+       {
+        "image": "business/desktop/business-vat",
+        "url": "app.taxstreem.com/tax/vat"
+       },
+       {
+        "image": "business/desktop/business-vat--nrs-layout",
+        "url": "app.taxstreem.com/tax/vat"
+       }
+      ],
+      "steps": [
+       {
+        "at": 0.6,
+        "do": "assemble",
+        "caption": "VAT, *worked out*",
+        "parts": [
+         {
+          "x": 0.2056,
+          "y": 0.0222,
+          "w": 0.101,
+          "h": 0.0344
+         },
+         {
+          "x": 0.2056,
+          "y": 0.1111,
+          "w": 0.4981,
+          "h": 0.3744
+         },
+         {
+          "x": 0.7148,
+          "y": 0.1111,
+          "w": 0.263,
+          "h": 0.3744
+         },
+         {
+          "x": 0.2056,
+          "y": 0.5033,
+          "w": 0.7722,
+          "h": 0.4967
+         },
+         {
+          "x": 0.9542,
+          "y": 0.9211,
+          "w": 0.0313,
+          "h": 0.0556
+         }
+        ]
+       },
+       {
+        "at": 2.6,
+        "do": "count",
+        "value": 541281,
+        "decimals": 2,
+        "prefix": "₦",
+        "box": {
+         "x": 0.2056,
+         "y": 0.1111,
+         "w": 0.4981,
+         "h": 0.3744
+        }
+       },
+       {
+        "at": 4.4,
+        "do": "click",
+        "caption": "Ready the *NRS way*",
+        "box": {
+         "x": 0.3185,
+         "y": 0.4144,
+         "w": 0.1737,
+         "h": 0.0433
+        }
+       },
+       {
+        "at": 4.7,
+        "do": "go",
+        "to": "business/desktop/business-vat--nrs-layout",
+        "via": "grow",
+        "box": {
+         "x": 0.215,
+         "y": 0.027,
+         "w": 0.569,
+         "h": 0.973
+        }
+       }
+      ],
+      "kicker": "VAT returns"
+     },
+     "transition": "push"
+    },
+    {
+     "id": "done",
+     "type": "flow",
+     "duration": 5.2,
+     "props": {
+      "screens": [
+       {
+        "image": "business/desktop/business-vat--nrs-layout",
+        "url": "app.taxstreem.com/tax/vat"
+       }
+      ],
+      "steps": [
+       {
+        "at": 1,
+        "do": "point",
+        "label": "Flux files on Rev360",
+        "caption": "You approve. *We file.*",
+        "box": {
+         "x": 0.2319,
+         "y": 0.7173,
+         "w": 0.5361,
+         "h": 0.2827
+        }
+       },
+       {
+        "at": 3.3,
+        "do": "lift",
+        "label": "Your own NRS login",
+        "caption": "With *your* NRS login",
+        "box": {
+         "x": 0.2465,
+         "y": 0.8273,
+         "w": 0.5069,
+         "h": 0.1727
+        }
+       }
+      ]
+     },
+     "transition": "through"
+    },
+    {
+     "id": "outro",
+     "type": "sentence",
+     "duration": 2.8,
+     "props": {
+      "mode": "build",
+      "lines": [
+       "Less typing. *No scramble.*"
+      ]
+     }
+    },
+    {
+     "id": "cta",
+     "type": "cta",
+     "duration": 3,
+     "props": {
+      "headline": "Your VAT, Ready Before The 21st",
+      "highlight": [
+       "21st"
+      ],
+      "cta": "Start free"
+     },
+     "transition": "mark"
+    }
+   ]
+  }
+ }
 }

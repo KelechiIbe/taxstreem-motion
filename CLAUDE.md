@@ -10,3 +10,5 @@
 - No StrictMode: the preview canvas is transferred to the worker once.
 - Product screens are image assets with `project_id` null and `meta.library = "screens"`; their element boxes live in the JSON at `meta.labels`. Keep them out of every asset list a video shows unless the video uses them, and never delete their files from a video.
 - Product journeys (`flow`, `src/runtime/flow.ts`) read the screenshot's pixels to place rolling figures, typed text and pressed buttons; keep those reads cached per picture and box so frames stay a pure function of `t`. Check journeys with `scripts/render.mjs --frozen` as well as contact sheets.
+- What Claude knows about TaxStreem (claims, audiences, campaign, features, screens map) is in the `motion_knowledge` table, read by `netlify/functions/_lib/knowledge.ts`. Keep internal material there, never in this public repository.
+- Library full pages are media ids `"<asset id>#full"`; flow steps may aim by `target` label, filled in by `resolveFlowTargets` before a spec is checked. Template samples keep their library variant under `library` with boxes already filled in.

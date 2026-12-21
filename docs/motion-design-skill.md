@@ -48,6 +48,8 @@ This is what the studio's Claude follows when it writes scripts and builds video
 | A card lifts out of a recognisable screen (registered decomposition) | `flow` step `lift` with a label |
 | A side panel slides in / a pop-up grows from the button / page push | `flow` step `go` with `via` `sheet`, `grow` or `push` |
 | A confirmation lands ("Payment recorded") | `flow` step `toast` |
+| A screen builds itself: cards, rows and charts rise into place in reading order | `flow` step `assemble` (parts from the screen's labels, or found in the picture) |
+| A long page glides down inside the device to the part that matters | `flow` step `scroll` on a full page (`"<id>#full"`) |
 
 ## Templates
 
@@ -57,7 +59,7 @@ White page, one blue accent: sentences land word by word and the camera lives on
 
 1. **Hook** (3-4s): sentence, mode dolly or build: a question in 2 phrases, the key word in *accent*, sparkles on. ("What if your *VAT*" / "filed *itself*?")
 2. **Problem** (3s): sentence, mode select on a three-beat line ("Manual. Late. *Risky.*") or icons row of file icons with a short caption.
-3. **Meet** (2.5-3s): sentence, mode rotate: "Meet your {chip:+ File} *accountant*" with words [bookkeeper, tax team]; transition star into it.
+3. **Meet** (2.5-3s): sentence, mode rotate: "Meet your {chip:+ File} *bookkeeper*" with words [tax desk, filing robot] (TaxStreem works with accountants; never imply it replaces them); transition star into it.
 4. **Product moment 1** (6-9s): flow on 1-2 real screens (a screen and its opened state): open wide, click the part that matters, the next state slides or grows in, a figure rolls up, captions swap with each step. Use a screenshot with props.open {x, y, zoom 2.6} and focus labels only when there's a single screen to look at.
 5. **Product moment 2** (5-8s): a second flow (another task, 2-3 steps ending on a toast or a lifted result) or ui (prompt, toggles or notifications); end with close {zoom 1.6} and the next transition through.
 6. **Turn** (2.5-3s): sentence, mode type on theme dark: the shift in one line ("Now it files *itself*.").
@@ -69,7 +71,7 @@ Transitions: Mostly through (with a close camera on the outgoing scene) and push
 
 ### Fintech Flow (`fintech-flow`)
 
-A workflow end to end: dark open, a document scanned, checks ticking, a payment or return confirmed. Modelled on iBanPay by iBanFirst. Best for: Showing a process from start to finish: receipts to VAT, payroll to PAYE, invoice to payment. 30-45s, 16:9, look `glass`. First third dark (the problem), a star transition flips to light for the solution, light to the end. Music: Polished electronic, 105-120 BPM, a lift when the scene turns light. Needs: 1-3 screenshots of the flow; a real receipt or invoice photo is a bonus (otherwise one is drawn).
+A workflow end to end: dark open, a document scanned, checks ticking, a payment or return confirmed. Modelled on iBanPay by iBanFirst. Best for: Showing a process from start to finish: bank lines to a filed VAT return, invoice to payment, a client onboarded on the Partner Portal. 30-45s, 16:9, look `glass`. First third dark (the problem), a star transition flips to light for the solution, light to the end. Music: Polished electronic, 105-120 BPM, a lift when the scene turns light. Needs: 1-3 screenshots of the flow; a real receipt or invoice photo is a bonus (otherwise one is drawn).
 
 1. **Pain** (3-4s): sentence, mode type on theme dark: the manual pain as a question ("Still typing *invoices* into Excel?").
 2. **Brand** (2.5s): title or cta with the logo and a small "AI-powered" pill; transition whip into it.
@@ -91,7 +93,7 @@ Deep navy with glow: letters assemble, glass screens float in depth, a showcase 
 2. **Promise** (3s): sentence, mode dolly: one line with the key word in *accent* ("Your taxes, *reimagined*").
 3. **Reveal** (4-5s): hero (browser or laptop) with the main screenshot, tilt right, 2-3 chips floating; transition star.
 4. **Prompt** (3.5s): ui prompt typing a real request ("File my November VAT") with tilt back.
-5. **Show** (4-5s): wall carousel of 3-5 screenshots, each with a one-word label (VAT, PAYE, WHT, CIT).
+5. **Show** (4-5s): wall carousel of 3-5 screenshots, each with a one-word label (VAT, WHT, CIT, Books).
 6. **Depth** (5-7s): flow on the result screen: a click opens the detail (sheet or grow), the key figure rolls up, the result lifts out with a label.
 7. **Statement** (3s): sentence, mode brackets with the payoff in accent.
 8. **Close** (3s): cta with logo; transition mark.
@@ -144,7 +146,7 @@ Soft pastel gradient, the phone as hero with UI floating round it, a wall of scr
 
 1. **Old way** (3s): sentence, mode type: "Taxes have always looked the *same*" (light).
 2. **Icon** (2s): logo or cta with the app icon; transition through.
-3. **Hero** (4-5s): hero phone with the main screen, title left/top, 3 chips floating (VAT filed / ₦ due date / PAYE ready).
+3. **Hero** (4-5s): hero phone with the main screen, title left/top, 3 chips floating (Books kept / ₦ due date / WHT tracked).
 4. **Wall** (3.5s): wall layout wall on theme dark, portraitCards true, title "Every Tax In One App".
 5. **Feature words** (2.5 eachs): hero again with a different screen and a one-word title ("Intuitive." then "Automatic.").
 6. **Carousel** (4s): wall carousel of phone screens with labels.
@@ -160,7 +162,7 @@ Real customers on camera, the product floating over their world, then a clean de
 2. **Their tool** (4s): split with the same person on one side and a screenshot card beside them (or hero browser), kicker with their name.
 3. **Promise** (3s): sentence, mode type: "I'll show you how in *30 seconds*".
 4. **Demo** (6-8s): flow on phone or desktop screens: 2-3 taps that each change something (a panel opening, a figure rolling up, a confirmation).
-5. **Question** (3s): sentence build on theme blue: "Need PAYE *too*?" then "We've got that.".
+5. **Question** (3s): sentence build on theme blue: "And the *VAT*?" then "Already worked out.".
 6. **Choice** (3s): ui picker landing on the tax type, result line.
 7. **Close** (3s): cta with logo, "Try free" pill and URL; transition star.
 
@@ -180,6 +182,10 @@ Real TaxStreem screens come alive: taps press real buttons, totals roll up, pane
 Transitions: push between beats, mark into the close; inside a journey the screens change with sheet, grow or push. Avoid: clicks that change nothing; figures that aren't on the screen; captions that describe the cursor; more than two journeys; phone and desktop screens in the same journey.
 
 ## Product journeys (flow): rules and numbers
+
+- **Build, then act.** When the screen itself is part of the message (a dashboard, a return, a list), open with `assemble` at 0.5-0.8s: the parts rise in reading order over about 1.5s while the side bar and top bar wait, and any figure that will roll rides inside its card. Leave 1.6s before the first action.
+- **Long pages scroll.** Library screens with a full page can be used as `"<id>#full"`. `scroll` glides the page to `to` (0 top, 1 bottom) or to a part in about 1.2s; a step aimed at a part below the fold scrolls there by itself first.
+- **Aim by label.** On library screens a step can name a part (`target: "File November"`) instead of giving its box; the studio fills the box in from the labels before the video is checked.
 
 Distilled from three open motion-design skills, then rebuilt for this engine:
 

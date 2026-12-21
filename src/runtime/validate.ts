@@ -144,7 +144,7 @@ export function checkSpec(input: unknown, ctx: { imageIds: Set<string>; audioIds
   return { spec, errors, notes };
 }
 
-const FLOW_STEPS = ["click", "type", "count", "lift", "point", "toast", "go"];
+const FLOW_STEPS = ["click", "type", "count", "lift", "point", "toast", "go", "assemble", "scroll"];
 const FLOW_VIA = ["sheet", "grow", "push", "fade", "cut"];
 
 /** Tidies a flow scene's screens and timetable, and says what Claude must fix. */
@@ -170,6 +170,8 @@ function checkFlow(id: string, props: Record<string, any>, duration: number, che
     return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)), w: Math.min(1, Math.max(0.004, w)), h: Math.min(1, Math.max(0.004, h)) };
   };
   let current = ids[0];
+  const seenOn = new Set<string>();
+  const cleanedBefore = (st: any) => seenOn.has(current) && st.do === "assemble";
   const cleaned = steps
     .map((st: any) => ({ ...st, do: String(st.do ?? st.kind ?? st.action ?? ""), at: num(st.at) ?? 0 }))
     .sort((a: any, b: any) => a.at - b.at)
@@ -181,7 +183,18 @@ function checkFlow(id: string, props: Record<string, any>, duration: number, che
       }
       if (st.at > duration - 0.2) errors.push(`${what} at ${st.at}s doesn't fit the ${duration}s scene; lengthen the scene or move the step.`);
       if (st.box !== undefined) st.box = box(st.box);
-      if (["click", "type", "count", "lift", "point"].includes(st.do) && !st.box) errors.push(`${what} needs box {x, y, w, h} in fractions of the screen image.`);
+      if (["click", "type", "count", "lift", "point"].includes(st.do) && !st.box)
+        errors.push(st.target ? `${what}: no part called "${st.target}" on this screen; use a label from the screen's parts or give box {x, y, w, h}.` : `${what} needs box {x, y, w, h} in fractions of the screen image (or target: a part's label on a library screen).`);
+      if (st.do === "assemble") {
+        if (st.parts !== undefined) st.parts = (Array.isArray(st.parts) ? st.parts : []).map(box).filter(Boolean).slice(0, 24);
+        if (st.at > 0 && cleanedBefore(st)) notes.push(`${what}: a screen builds itself best as its first step.`);
+      }
+      if (st.do === "scroll") {
+        const to = num(st.to);
+        if (to === undefined && !st.box) errors.push(`${what} needs to (0 = top of the page, 1 = bottom) or a part to bring into view.`);
+        else if (to !== undefined) st.to = Math.min(1, Math.max(0, to));
+        if (!/#full$/.test(current ?? "")) notes.push(`${what}: only a full page ("<id>#full") is taller than the screen; this screen won't scroll.`);
+      }
       if (st.do === "type" && !String(st.text ?? "").trim()) errors.push(`${what} needs text to type.`);
       if (st.do === "toast" && !String(st.text ?? "").trim()) errors.push(`${what} needs text.`);
       if (st.do === "count" && num(st.value) === undefined) errors.push(`${what} needs value: the figure exactly as the screen shows it.`);
@@ -195,6 +208,7 @@ function checkFlow(id: string, props: Record<string, any>, duration: number, che
           st.via = "fade";
         }
       }
+      if (st.do !== "go") seenOn.add(current);
       if (st.zoom !== undefined) st.zoom = num(st.zoom);
       if (st.caption !== undefined) st.caption = String(st.caption).slice(0, 80);
       return true;

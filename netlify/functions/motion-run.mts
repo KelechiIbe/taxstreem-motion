@@ -8,11 +8,12 @@ import { getClaude, getKey } from "./_lib/keys";
 import { BLUEPRINT_BY_ID, blueprintGuide, blueprintMenu } from "../../src/runtime/blueprints";
 import { callTool, MODEL, type Block, type Msg } from "./_lib/claude";
 import { GENERATE_SYSTEM, REVIEW_SYSTEM, REVIEW_TOOL, SCRIPT_SYSTEM, SCRIPT_TOOL, UPDATE_TOOL } from "./_lib/prompts";
+import { knowledgeBlock, loadKnowledge, withKnowledge } from "./_lib/knowledge";
 import { generateImage, importStock, pexelsSearch, storeAsset, youtubeLinks, youtubeRef, type StoredAsset } from "./_lib/media";
 import { checkSpec } from "../../src/runtime/validate";
 import { mediaIds } from "../../src/runtime/audioplan";
 import { LOOK_BY_ID } from "../../src/runtime/looks";
-import { describeScreen, devicesFor, isScreen, searchScreens, type ScreenElement } from "../../src/runtime/screens";
+import { describeScreen, devicesFor, isScreen, resolveFlowTargets, searchScreens, type ScreenLabels } from "../../src/runtime/screens";
 import type { FocusMark, Format, Script, ScriptScene, VideoSpec } from "../../src/runtime/types";
 
 export const config: Config = { background: true };
@@ -66,10 +67,14 @@ export default async (req: Request) => {
     // ---------------------------------------------------------- Claude jobs
     await update({ status: "running", message: job.kind === "review" ? "Looking at the rendered frames" : job.kind === "script" ? `Writing with ${MODEL()}` : `Designing with ${MODEL()}` });
     const cred = await getClaude(db);
+    const kb = await loadKnowledge(db);
+    const scriptSystem = withKnowledge(SCRIPT_SYSTEM, knowledgeBlock(kb, "script"));
+    const buildSystem = withKnowledge(GENERATE_SYSTEM, knowledgeBlock(kb, "build"));
+    const reviewSystem = withKnowledge(REVIEW_SYSTEM, knowledgeBlock(kb, "review"));
     const loadAssets = async () => ((await db!.from("motion_assets").select("*").or(`project_id.eq.${project.id},project_id.is.null`).order("created_at")).data ?? []) as Asset[];
     let assets = await loadAssets();
     const idsFor = (list: Asset[]) => ({
-      imageIds: new Set(list.filter((a) => a.kind === "image").map((a) => a.id)),
+      imageIds: new Set(list.filter((a) => a.kind === "image").flatMap((a) => (a.meta?.full ? [a.id, `${a.id}#full`] : [a.id]))),
       videoIds: new Set(list.filter((a) => a.kind === "video").map((a) => a.id)),
       audioIds: new Set(list.filter((a) => a.kind === "audio" || a.kind === "voice").map((a) => a.id)),
       format: project.format as Format,
@@ -110,7 +115,7 @@ export default async (req: Request) => {
 
       if (isScript) {
         await update({ message: "Writing the script" });
-        const out = await callTool<{ reply: string; script?: Script }>({ cred, system: SCRIPT_SYSTEM, messages, tool: SCRIPT_TOOL as any, maxTokens: 12000 });
+        const out = await callTool<{ reply: string; script?: Script }>({ cred, system: scriptSystem, messages, tool: SCRIPT_TOOL as any, maxTokens: 12000 });
         let saved = false;
         if (out.input.script) {
           const clean = cleanScript(out.input.script, project.format, project.script ?? null);
@@ -123,11 +128,12 @@ export default async (req: Request) => {
       }
 
       await update({ message: fromScript ? "Building the video from the script" : "Writing the video" });
-      let out = await callTool<{ reply: string; title?: string; spec?: VideoSpec }>({ cred, system: GENERATE_SYSTEM, messages, tool: UPDATE_TOOL as any, maxTokens: 24000 });
+      let out = await callTool<{ reply: string; title?: string; spec?: VideoSpec }>({ cred, system: buildSystem, messages, tool: UPDATE_TOOL as any, maxTokens: 24000 });
       let usage = out.usage;
       let saved: number | null = null;
       let notes: string[] = [];
       if (out.input.spec) {
+        const aimed = await aimFlowSteps(db, out.input.spec, assets);
         const fetched = await resolveMedia(db, out.input.spec, project, target, (m) => update({ message: m }));
         if (fetched.added) assets = await loadAssets();
         let checked = checkSpec(out.input.spec, idsFor(assets));
@@ -136,7 +142,7 @@ export default async (req: Request) => {
           await update({ message: "Fixing a few problems in the draft" });
           const retry = await callTool<{ reply: string; title?: string; spec?: VideoSpec }>({
             cred,
-            system: GENERATE_SYSTEM,
+            system: buildSystem,
             messages: [
               ...messages,
               { role: "assistant", content: `Draft spec:\n${JSON.stringify(out.input.spec)}` },
@@ -151,6 +157,7 @@ export default async (req: Request) => {
           usage = { input: usage.input + retry.usage.input, output: usage.output + retry.usage.output };
           if (retry.input.spec) {
             out = retry;
+            aimed.splice(0, aimed.length, ...(await aimFlowSteps(db, retry.input.spec, assets)));
             const again = await resolveMedia(db, retry.input.spec, project, target, (m) => update({ message: m }));
             if (again.added) assets = await loadAssets();
             checked = checkSpec(retry.input.spec, idsFor(assets));
@@ -158,7 +165,7 @@ export default async (req: Request) => {
           }
           if (checked.errors.length) throw new Error(`Claude's video had problems it couldn't fix: ${checked.errors.join(" ")}`);
         }
-        notes = [...checked.notes, ...fetched.notes];
+        notes = [...checked.notes, ...fetched.notes, ...aimed];
         const spec = checked.spec;
         if (out.input.title) spec.title = String(out.input.title).slice(0, 120);
         saved = await saveVersion(db, project, spec, fromScript ? "script" : "ai", fromScript ? "Built from the script" : firstLine(job.input?.text) || "Claude edit");
@@ -186,13 +193,14 @@ export default async (req: Request) => {
       ];
       const out = await callTool<{ inspected: string[]; issues: any[]; verdict: string; summary: string; spec?: VideoSpec }>({
         cred,
-        system: REVIEW_SYSTEM,
+        system: reviewSystem,
         messages: [{ role: "user", content }],
         tool: REVIEW_TOOL as any,
         maxTokens: 24000,
       });
       let saved: number | null = null;
       if (out.input.spec && out.input.verdict !== "ready") {
+        await aimFlowSteps(db, out.input.spec, assets);
         const checked = checkSpec(out.input.spec, idsFor(assets));
         if (!checked.errors.length) saved = await saveVersion(db, project, checked.spec, "review", "Frame review fixes");
       }
@@ -211,6 +219,39 @@ export default async (req: Request) => {
     if (jobId && db) await update({ status: "error", message: (e as Error).message || "The task failed" });
   }
 };
+
+// ------------------------------------------------------------------ flow steps aimed by label
+
+const labelsCache = new Map<string, ScreenLabels | null>();
+async function screenLabels(db: SupabaseClient, a: Asset): Promise<ScreenLabels | undefined> {
+  if (!a.meta?.labels) return undefined;
+  if (!labelsCache.has(a.id)) {
+    try {
+      const j = JSON.parse((await download(db, a.meta.labels)).toString("utf8"));
+      labelsCache.set(a.id, { key: a.meta.key, elements: Array.isArray(j?.elements) ? j.elements : [], text: j?.text ?? "", full: j?.full });
+    } catch {
+      labelsCache.set(a.id, null);
+    }
+  }
+  return labelsCache.get(a.id) ?? undefined;
+}
+
+/** Flow steps may name a part ("target": "File November") and assemble steps may leave out their parts: fill both from the library labels. */
+async function aimFlowSteps(db: SupabaseClient, spec: VideoSpec, assets: Asset[]): Promise<string[]> {
+  const ids = new Set<string>();
+  for (const sc of spec.scenes ?? []) {
+    if (sc.type !== "flow") continue;
+    const list = Array.isArray(sc.props?.screens) ? sc.props.screens : sc.props?.image ? [sc.props.image] : [];
+    for (const v of list) ids.add(String(typeof v === "string" ? v : v?.image ?? v?.media ?? v?.id ?? "").replace(/#full$/, ""));
+  }
+  const labels = new Map<string, ScreenLabels>();
+  for (const id of ids) {
+    const a = assets.find((x) => x.id === id);
+    const l = a ? await screenLabels(db, a) : undefined;
+    if (l) labels.set(id, l);
+  }
+  return resolveFlowTargets(spec as any, (id) => labels.get(id));
+}
 
 // ------------------------------------------------------------------ what Claude sees
 
@@ -266,18 +307,16 @@ async function screenContext(db: SupabaseClient, assets: Asset[], project: any, 
   const chosen = screens.filter((a) => attachIds.includes(a.id) || used.has(a.id)).slice(0, 10);
   const devices = devicesFor(project.format);
   const matches = searchScreens(screens.filter((a) => !chosen.includes(a)), words, { devices, limit: 8 });
-  const elementsOf = async (a: Asset): Promise<ScreenElement[]> => {
-    try {
-      const j = JSON.parse((await download(db, a.meta.labels)).toString("utf8"));
-      return Array.isArray(j?.elements) ? j.elements : [];
-    } catch {
-      return [];
-    }
-  };
   const lines: string[] = [];
-  for (const a of chosen) lines.push(describeScreen(a.id, a.meta, await elementsOf(a)));
+  for (const a of chosen) {
+    const l = await screenLabels(db, a);
+    lines.push(describeScreen(a.id, a.meta, l?.elements, l?.full?.elements));
+  }
   const found: string[] = [];
-  for (const [i, a] of matches.entries()) found.push(describeScreen(a.id, a.meta, i < 5 ? await elementsOf(a) : undefined));
+  for (const [i, a] of matches.entries()) {
+    const l = i < 5 ? await screenLabels(db, a) : undefined;
+    found.push(describeScreen(a.id, a.meta, l?.elements));
+  }
   const text = [
     `TaxStreem product screens library: ${screens.length} real screens of the live products (Business, Partner Portal, sign-in and account), filled with demo businesses, on desktop, iPhone, Android phone and tablet. They are image assets: use their ids like any uploaded screenshot.`,
     chosen.length ? `Screens this video uses or the team attached:\n${lines.join("\n")}` : "",
