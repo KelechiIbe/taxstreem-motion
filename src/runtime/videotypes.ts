@@ -13,7 +13,8 @@ export type VideoTypeId =
   | "versus"
   | "deadline"
   | "brand"
-  | "developer";
+  | "developer"
+  | "ugc";
 
 export interface VideoType {
   id: VideoTypeId;
@@ -158,6 +159,18 @@ export const VIDEO_TYPES: VideoType[] = [
     structure: "\"Nigerian tax is an API call now\" · a request typed in a terminal or code window (ui terminal) · the JSON answer · what the builder ships · call to action (get a key).",
     rules: "Developer portal screens are not in the library yet: use code, terminal and API-response visuals. Only claim what the claims list says the API does today.",
   },
+  {
+    id: "ugc",
+    label: "UGC presenter video",
+    blurb: "A presenter from the cast talks to camera, creator-style, and cuts to the product.",
+    seconds: [20, 45],
+    format: "9:16",
+    blueprint: { "9:16": "creator-talk", "16:9": "creator-talk", "1:1": "creator-talk" },
+    voice: "yes",
+    music: "Light creator-style bed, 95-110 BPM, low under the voice (or none)",
+    structure: "Hook to camera (talk, full, with a boxed hook line) · the problem in the presenter's words (talk) · the product doing it on phone screens while the voice carries on (flow), or the presenter beside the screen (talk, split or pip) · back to the presenter with the result in one line (talk) · call to action said to camera, then the cta card.",
+    rules: "Pick one presenter from the cast; the voiceover is in their voice and every talk scene uses them. AI-made presenters speak for TaxStreem or act out an obviously staged scene, never as a customer (no first-person results, savings or praise). A real person speaks only as who they are. Short spoken lines, captions on in the bold style, a talk scene at most 9s before cutting away. Every talk scene keeps its AI-generated tag.",
+  },
 ];
 
 export const VIDEO_TYPE_BY_ID = new Map(VIDEO_TYPES.map((t) => [t.id, t] as const));
@@ -204,6 +217,8 @@ export interface Brief {
   goal?: string;
   /** Produce on its own once the plan is approved. */
   autopilot?: boolean;
+  /** UGC: the cast member who presents. */
+  presenter?: string;
 }
 
 /** A video kind in the words Claude reads. */
@@ -265,6 +280,8 @@ export interface Plan {
   music: { brief?: string; bpm?: number; source: "elevenlabs" | "envato" | "team" | "none" };
   checks: { check: string; ok: boolean; note?: string }[];
   needs?: string[];
+  /** UGC: the cast member who presents (their voice is the voiceover). */
+  presenter?: string;
   /** Set by the studio. */
   revision?: number;
   approvedAt?: string;

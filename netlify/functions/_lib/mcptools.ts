@@ -213,15 +213,23 @@ export function registerTools(server: McpServer, ctx: Ctx) {
         template: z.enum(TEMPLATES).optional().describe("A video template; each kind has a default."),
         title: z.string().max(120).optional(),
         autopilot: z.boolean().optional().describe("Produce on its own once the plan is approved (default true)."),
+        presenter: z.string().optional().describe("UGC videos: who presents, by name or cast id (list_cast shows the cast). Defaults to Claude's pick."),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    run("plan_video", ctx, async (a: { kind: VideoTypeId; brief: string; audience?: string; product?: string; platform?: string; format?: Format; template?: string; title?: string; autopilot?: boolean }) => {
+    run("plan_video", ctx, async (a: { kind: VideoTypeId; brief: string; audience?: string; product?: string; platform?: string; format?: Format; template?: string; title?: string; autopilot?: boolean; presenter?: string }) => {
       const kind = VIDEO_TYPE_BY_ID.get(a.kind)!;
       const format: Format = a.format ?? kind.format;
       const audience = a.audience ?? (kind.campaign ? "everyone" : undefined);
       const product = a.product ?? (audience ? AUDIENCE_BY_ID.get(audience)?.product : undefined) ?? (kind.campaign ? "all" : undefined);
-      const brief: Brief = { type: kind.id, audience, product, platform: a.platform, goal: a.brief.trim(), autopilot: a.autopilot ?? true };
+      let presenter: string | undefined;
+      if (a.presenter) {
+        const { data: cast } = await db.from("motion_cast").select("id, name").eq("active", true);
+        const want = a.presenter.trim().toLowerCase();
+        presenter = (cast ?? []).find((m: any) => m.id === a.presenter || String(m.name).toLowerCase() === want || String(m.name).toLowerCase().startsWith(want))?.id;
+        if (!presenter) return fail(`"${a.presenter}" isn't in the cast. Call list_cast to see who can present.`);
+      }
+      const brief: Brief = { type: kind.id, audience, product, platform: a.platform, goal: a.brief.trim(), autopilot: a.autopilot ?? true, ...(presenter ? { presenter } : {}) };
       const { data: row, error } = await db
         .from("motion_projects")
         .insert({ title: a.title?.trim() || kind.label, format, stage: "plan", blueprint: a.template ?? kind.blueprint[format], brief })
@@ -230,6 +238,21 @@ export function registerTools(server: McpServer, ctx: Ctx) {
       if (error) throw new Error(error.message);
       await start(ctx, { projectId: row.id, kind: "plan", text: a.brief.trim() });
       return text(`Planning "${a.title?.trim() || kind.label}" (video id ${row.id}). The plan takes about a minute: call get_video with this id, then show the person the plan. ${link(ctx, row.id)}`);
+    }),
+  );
+
+  server.registerTool(
+    "list_cast",
+    {
+      title: "List the cast",
+      description: "The presenters for UGC videos: AI-made presenters and real people who agreed to appear, each with a voice. Pass a name or id as plan_video's presenter. New presenters are added in the studio (Cast, in the Assets panel).",
+      inputSchema: {},
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    run("list_cast", ctx, async () => {
+      const { data } = await db.from("motion_cast").select("id, name, kind, role, portrait, voice_name").eq("active", true).order("created_at");
+      const rows = (data ?? []).map((m: any) => `- ${m.name} (${m.kind === "ai" ? "AI-made presenter" : "real person"})${m.role ? `: ${m.role}` : ""} · voice ${m.voice_name ?? "none"}${m.portrait ? "" : " · needs a photo before they can appear"} · id ${m.id}`);
+      return text(rows.length ? rows.join("\n") : "The cast is empty. Presenters are added in the studio (Cast, in the Assets panel).");
     }),
   );
 

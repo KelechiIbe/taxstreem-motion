@@ -323,6 +323,7 @@ export const PLAN_TOOL = {
             },
           },
           voice: { type: "object", properties: { use: { type: "boolean" }, direction: { type: "string" } }, required: ["use"] },
+          presenter: { type: "string", description: "UGC videos only: the cast id of the presenter (their voice is the voiceover). Leave out for other kinds." },
           music: { type: "object", properties: { brief: { type: "string" }, bpm: { type: "number" }, source: { type: "string", enum: ["elevenlabs", "envato", "team", "none"] } }, required: ["source"] },
           checks: { type: "array", items: { type: "object", properties: { check: { type: "string" }, ok: { type: "boolean" }, note: { type: "string" } }, required: ["check", "ok"] } },
           needs: { type: "array", items: { type: "string" } },
