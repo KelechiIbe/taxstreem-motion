@@ -148,7 +148,7 @@ steps: [{at, do, box?, target?, caption?, ...}] the timetable, at = seconds into
     name: "icons",
     use: "Icon tiles (or uploaded logos) that pop in as a row, grid or slow orbit: everything the product covers, integrations, tax types, partner banks.",
     props: `items: [{icon? (one of ICONS), image? (asset id of a logo), label?, highlight? (true for the one to emphasise)}] 2-8 items. layout?: "row" | "grid" | "orbit" (orbit circles the TaxStreem mark, or the title if given). kicker?, title?, highlight?.`,
-    example: { title: "Every Tax You Pay", items: [{ icon: "receipt", label: "VAT" }, { icon: "landmark", label: "CIT" }, { icon: "users", label: "PAYE", highlight: true }, { icon: "percent", label: "WHT" }] },
+    example: { title: "Every Tax You Pay", items: [{ icon: "receipt", label: "VAT" }, { icon: "landmark", label: "CIT" }, { icon: "book-open", label: "Books", highlight: true }, { icon: "percent", label: "WHT" }] },
     seconds: [3, 5],
   },
   {
@@ -169,16 +169,16 @@ steps: [{at, do, box?, target?, caption?, ...}] the timetable, at = seconds into
   toggles: items [{label, sub?, icon?, on? (false to leave off)}] up to 6, switching on one by one.
   payment: title?, amount, prefix?, decimals?, rows [{label, value}] up to 5, status? (pill at the bottom).
   chat: messages [{from: "user" | "bot", text}] up to 6; the bot shows typing dots before each reply.
-  status: items [{text, sub?, icon?}] up to 6 rows landing one by one, each spinner turning into a green tick (checks running, approvals, "Reading 214 invoices… Working out VAT… Filed with FIRS"); heading?, right? (column labels), style?: "card" | "terminal", every? (seconds between rows).
+  status: items [{text, sub?, icon?}] up to 6 rows landing one by one, each spinner turning into a green tick (checks running, approvals, "Reading the bank lines… Working out VAT… Waiting for your approval"); heading?, right? (column labels), style?: "card" | "terminal", every? (seconds between rows).
   success: label (the button, e.g. "File return"), busy? ("Filing…"), done ("Return filed"), sub? (small pill under it), at? (seconds when it is clicked): the cursor presses the button, it turns into a shimmering pill, shrinks into a ring that fills, a tick draws, and the result rises under it. Needs ~4.5s.`,
-    example: { kind: "notifications", title: "Never Miss A Deadline", items: [{ title: "VAT due in 5 days", body: "Your return is ready to review.", icon: "calendar-clock" }, { title: "Return filed", body: "FIRS acknowledged your June VAT." }] },
+    example: { kind: "notifications", title: "Never Miss A Deadline", items: [{ title: "VAT due in 5 days", body: "Your return is ready to review.", icon: "calendar-clock" }, { title: "Return filed", body: "Your June VAT is on Rev360." }] },
     seconds: [3, 6],
   },
   {
     name: "sentence",
     use: "Kinetic sentences, the main actor of modern launch videos: one short phrase per beat landing word by word, with chips, icons, pictures or the logo living inside the line, swaps in place, brackets, selection highlights and letters assembling. Use it for hooks, setups, payoffs and the voice of the video between product moments.",
-    props: `lines: ["phrase", ...] or [{text, at?}] 1-10 phrases of 1-7 words. Inside a phrase: *word* puts it in the accent; {chip:+ New} a UI button inside the sentence; {icon:sparkles} an icon; {image:<asset-id>} a small picture inside the sentence; {logo} the TaxStreem mark. at = seconds into the scene when the phrase lands (default: spread evenly). mode?: "build" (default: words land one at a time, the line re-centres) | "dolly" (the phrase lands big and keeps easing away, next one blurs in: calm, cinematic) | "type" (typewriter with a tall caret) | "scroll" (all phrases continue one line that slides left as words arrive) | "rotate" (the last word swaps through words[]: "Meet your {chip:+ New} *accountant*" → bookkeeper → tax adviser) | "brackets" (the phrase is framed by brackets that then squeeze it away; squeeze?: true to squeeze the last phrase too) | "select" (a selection highlight sweeps across the accent words) | "assemble" (fragments fly in from scattered spots and click together, then scatter) | "stack" (phrases land under each other, older ones dim). words?: for rotate. sparkles?: true for small four-point sparkles by the accent words. size?: "xl" (default) | "l" | "m". align?: "center" | "left". media?: a photo or clip behind (with overlay?).`,
-    example: { mode: "rotate", lines: ["Meet your {chip:+ New} *accountant*"], words: ["bookkeeper", "tax adviser", "finance team"] },
+    props: `lines: ["phrase", ...] or [{text, at?}] 1-10 phrases of 1-7 words. Inside a phrase: *word* puts it in the accent; {chip:+ New} a UI button inside the sentence; {icon:sparkles} an icon; {image:<asset-id>} a small picture inside the sentence; {logo} the TaxStreem mark. at = seconds into the scene when the phrase lands (default: spread evenly). mode?: "build" (default: words land one at a time, the line re-centres) | "dolly" (the phrase lands big and keeps easing away, next one blurs in: calm, cinematic) | "type" (typewriter with a tall caret) | "scroll" (all phrases continue one line that slides left as words arrive) | "rotate" (the last word swaps through words[]: "Meet your {chip:+ New} *bookkeeper*" → tax desk → filing robot) | "brackets" (the phrase is framed by brackets that then squeeze it away; squeeze?: true to squeeze the last phrase too) | "select" (a selection highlight sweeps across the accent words) | "assemble" (fragments fly in from scattered spots and click together, then scatter) | "stack" (phrases land under each other, older ones dim). words?: for rotate. sparkles?: true for small four-point sparkles by the accent words. size?: "xl" (default) | "l" | "m". align?: "center" | "left". media?: a photo or clip behind (with overlay?).`,
+    example: { mode: "rotate", lines: ["Meet your {chip:+ New} *bookkeeper*"], words: ["tax desk", "filing robot"] },
     seconds: [1.5, 5],
   },
   {
@@ -199,7 +199,7 @@ steps: [{at, do, box?, target?, caption?, ...}] the timetable, at = seconds into
     name: "wall",
     use: "Showcase of screens or photos: a tilted endless wall drifting diagonally (scale, 'everything in one place'), a filmstrip that steps card to card with the label above swapping (features, use cases), or a mosaic that slides in and lifts one card to fill the frame (hand-over into a product scene).",
     props: `items: [asset id or {media, label?}] 3-12 uploaded screenshots or photos. layout?: "wall" (default) | "carousel" | "mosaic". title?, kicker?, highlight?: over the wall. portraitCards?: true for phone screens. focus?: index of the mosaic card that lifts; liftAt?: seconds.`,
-    example: { layout: "carousel", items: [{ media: "<asset-id>", label: "VAT" }, { media: "<asset-id>", label: "PAYE" }, { media: "<asset-id>", label: "WHT" }] },
+    example: { layout: "carousel", items: [{ media: "<asset-id>", label: "VAT" }, { media: "<asset-id>", label: "CIT" }, { media: "<asset-id>", label: "WHT" }] },
     seconds: [3, 6],
   },
   {
