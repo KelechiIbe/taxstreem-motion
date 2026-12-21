@@ -2,7 +2,7 @@
 import { env } from "./http";
 import type { ClaudeCred } from "./keys";
 
-export const MODEL = () => env("MOTION_MODEL") || "claude-opus-5-5";
+export const MODEL = () => env("MOTION_MODEL") || "claude-opus-5-6";
 
 export type Block =
   | { type: "text"; text: string; cache_control?: { type: "ephemeral" } }
@@ -21,7 +21,7 @@ export interface Tool {
 }
 
 export async function callTool<T>(o: { cred: ClaudeCred; system: string; messages: Msg[]; tool: Tool; maxTokens?: number }): Promise<{ input: T; usage: { input: number; output: number } }> {
-  // Opus 5.5 doesn't accept a forced tool_choice, so the tool is offered ("auto") and the
+  // Opus 5.5 and 5.6 don't accept a forced tool_choice, so the tool is offered ("auto") and the
   // system prompt says to call it; if Claude answers in prose instead, it is asked once more.
   let messages = o.messages;
   const usage = { input: 0, output: 0 };

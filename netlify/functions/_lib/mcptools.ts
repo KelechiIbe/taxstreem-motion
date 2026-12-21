@@ -15,7 +15,7 @@ How to make a video for the team:
 1. plan_video with the kind of video, the audience, the product, the platform and a short brief in the team member's words. Planning takes about a minute: call get_video until the plan is ready.
 2. Show the person the plan from get_video (angle, story beat by beat, claims, voice, music, media, length) and ask for changes. revise_plan applies them.
 3. When the person approves, call approve_plan. Never approve on their behalf without a clear yes. With then "produce" the studio writes the script, records the voiceover, composes music and builds the video on its own (two to four minutes); with "script" it stops after the script for the person to read (approve_script then builds).
-4. While it builds, handle media_needs: for each Envato item, use the Envato connector to search, then license and download it to an Envato project named after the video (the studio's suggested project name), and pass the download link and the licence certificate link to add_media straight away (the links expire). Pexels stock and ElevenLabs sound are already automatic.
+4. While it builds, handle media_needs: for each Envato item, use the Envato connector to search, then license and download it to an Envato project named after the video (the studio's suggested project name), and pass the download link and the licence certificate link to add_media straight away (the links expire). Pexels stock and ElevenLabs sound are already automatic. For each item marked "from the team" (a real WhatsApp chat, their Excel file, a bank app, their shop), ask the person for it: real images are the studio's default.
 5. When every item is added, build_video rebuilds with them. get_video gives the link to watch; export to MP4 happens in the studio (Export button).
 
 Rules: TaxStreem claims come from the studio's knowledge base; don't add claims, figures or customer names the plan doesn't have. Never license or download from Envato without the person's go-ahead for that video. Deleting videos and changing Settings stay in the studio.`;
@@ -93,11 +93,13 @@ interface Need {
   kind: "video" | "photo" | "music" | "sfx";
   words: string;
   for: string;
+  /** "team": only the team can supply it (a real screenshot of an app, their own file or premises). */
+  from: "envato" | "team";
 }
 
 const KIND_OF = (s: string): Need["kind"] => (/^(video|clip)$/i.test(s) ? "video" : /^(photo|image)$/i.test(s) ? "photo" : /^(sfx|sound)$/i.test(s) ? "sfx" : /^music$/i.test(s) ? "music" : "video");
 
-/** Envato items the video still needs: the script's envato: requests, or the plan's Envato media before there is a script. */
+/** Media the video still needs: the script's envato: requests (or the plan's Envato media before there is a script), and the plan's team-supplied media. */
 async function needsFor(ctx: Ctx, p: any): Promise<Need[]> {
   const { data: assets } = await ctx.me.db.from("motion_assets").select("meta").eq("project_id", p.id);
   const filled = new Set((assets ?? []).map((a: any) => a.meta?.fills).filter(Boolean));
@@ -106,15 +108,21 @@ async function needsFor(ctx: Ctx, p: any): Promise<Need[]> {
     for (const sc of p.script.scenes) {
       for (const m of sc.media ?? []) {
         const hit = String(m).match(/^envato:(?:(video|clip|photo|image|music|sfx|sound):)?(.*)$/i);
-        if (hit && !filled.has(m)) out.push({ id: m, kind: KIND_OF(hit[1] ?? ""), words: hit[2].trim(), for: `scene ${sc.id}: ${String(sc.onScreen || sc.visual || "").slice(0, 80)}` });
+        if (hit && !filled.has(m)) out.push({ id: m, kind: KIND_OF(hit[1] ?? ""), words: hit[2].trim(), for: `scene ${sc.id}: ${String(sc.onScreen || sc.visual || "").slice(0, 80)}`, from: "envato" });
       }
     }
-    return out;
+  } else {
+    for (const m of (p.plan?.media ?? []) as Plan["media"]) {
+      if (m.source !== "envato") continue;
+      const id = `envato:${m.kind}:${m.query || m.brief}`;
+      if (!filled.has(id)) out.push({ id, kind: m.kind, words: m.query || m.brief, for: m.for || m.brief, from: "envato" });
+    }
   }
+  // the real things only the team has (a WhatsApp chat, their Excel file, a bank app, their shop): the plan lists them
   for (const m of (p.plan?.media ?? []) as Plan["media"]) {
-    if (m.source !== "envato") continue;
-    const id = `envato:${m.kind}:${m.query || m.brief}`;
-    if (!filled.has(id)) out.push({ id, kind: m.kind, words: m.query || m.brief, for: m.for || m.brief });
+    if (m.source !== "team") continue;
+    const id = `team:${m.kind}:${m.query || m.brief}`;
+    if (!filled.has(id)) out.push({ id, kind: m.kind, words: m.brief || m.query || "", for: m.for || m.brief, from: "team" });
   }
   return out;
 }
@@ -300,7 +308,7 @@ export function registerTools(server: McpServer, ctx: Ctx) {
         script?.scenes?.length
           ? `SCRIPT (${script.approvedAt ? `approved${script.approvedBy ? ` by ${script.approvedBy}` : ""}` : "waiting for approval"}), ${script.scenes.length} scenes, ${script.length ?? ""}s:\n${script.scenes.map((s: any, i: number) => `  ${i + 1}. ${s.seconds}s · VO "${s.vo}" · on screen "${s.onScreen}"`).join("\n")}`
           : "",
-        needs.length ? `ENVATO ITEMS STILL NEEDED: ${needs.length} (media_needs lists them).` : "",
+        needs.length ? `MEDIA STILL NEEDED: ${needs.filter((n) => n.from === "envato").length} from Envato, ${needs.filter((n) => n.from === "team").length} from the team (media_needs lists them).` : "",
         msgs?.length ? `LATEST MESSAGES:\n${(msgs as any[]).reverse().map((m) => `  [${m.role}${m.data?.by ? ` ${m.data.by}` : ""}] ${String(m.content).slice(0, 600)}`).join("\n")}` : "",
         p.version ? "To get MP4s, open the link and press Export (it renders in the browser)." : "",
       ];
@@ -325,7 +333,7 @@ export function registerTools(server: McpServer, ctx: Ctx) {
       if (error) throw new Error(error.message);
       if ((then ?? "produce") === "produce") {
         await start(ctx, { projectId: p.id, kind: "produce" });
-        return text("Approved. Production has started: script, voiceover, music and the build take two to four minutes. Meanwhile, media_needs lists the Envato items to fetch.");
+        return text("Approved. Production has started: script, voiceover, music and the build take two to four minutes. Meanwhile, media_needs lists the Envato items to fetch and the real images to ask the team for.");
       }
       await start(ctx, { projectId: p.id, kind: "script", text: "Write the script from the approved plan." });
       return text("Approved. The script is being written (about a minute); show it to the person, then approve_script builds the video.");
@@ -376,20 +384,27 @@ export function registerTools(server: McpServer, ctx: Ctx) {
     "media_needs",
     {
       title: "Media the video still needs",
-      description: "The Envato items a video's plan or script asks for that haven't been added: each with its request id, kind, search words, what it's for, and the Envato project name to license it to.",
+      description: "What a video still needs that hasn't been added: Envato items (request id, kind, search words, what it's for, the Envato project to license them to) and real photos or screenshots only the team can supply (a WhatsApp chat, their Excel file, a bank app), which you ask the person for.",
       inputSchema: { video_id: z.string() },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     run("media_needs", ctx, async ({ video_id }: { video_id: string }) => {
       const p = await project(ctx, video_id);
       const needs = await needsFor(ctx, p);
-      if (!needs.length) return text("Nothing is waiting: every Envato item is in (or none was asked for).");
+      if (!needs.length) return text("Nothing is waiting: every Envato item and team file is in (or none was asked for).");
+      const env = needs.filter((n) => n.from === "envato");
+      const team = needs.filter((n) => n.from === "team");
       return text(
         [
-          `Envato project to license them to: "TaxStreem Motion · ${p.title}"`,
-          ...needs.map((n, i) => `${i + 1}. ${n.kind}: "${n.words}" for ${n.for}\n   request id: ${n.id}`),
-          "For each: search Envato, pick what fits the plan, license and download it to that project, then add_media with the download link, the licence certificate link, the Envato item link and the request id.",
-        ].join("\n"),
+          env.length ? `FROM ENVATO. Envato project to license them to: "TaxStreem Motion · ${p.title}"` : "",
+          ...env.map((n, i) => `${i + 1}. ${n.kind}: "${n.words}" for ${n.for}\n   request id: ${n.id}`),
+          env.length ? "For each: search Envato, pick what fits the plan, license and download it to that project, then add_media with the download link, the licence certificate link, the Envato item link and the request id." : "",
+          team.length ? `${env.length ? "\n" : ""}FROM THE TEAM (real images only they have; the video looks real with them, so ask the person for each):` : "",
+          ...team.map((n, i) => `${i + 1}. ${n.kind}: ${n.words} for ${n.for}\n   request id: ${n.id}`),
+          team.length ? "When the person sends one, upload it with get_upload_link and add it with add_media (source \"team\", the request id), then build_video." : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
       );
     }),
   );
