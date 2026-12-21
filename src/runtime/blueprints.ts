@@ -345,7 +345,7 @@ export const BLUEPRINTS: Blueprint[] = [
     music: "Light creator-style bed at 95-110 BPM under the voice, or none.",
     needs: "A presenter in the cast with a portrait and a voice; the product screens library for the cutaways.",
     beats: [
-      { label: "Hook", seconds: "2-3", how: "talk, layout full, with a boxed hook line (3-9 words) that names the pain; the presenter says the hook." },
+      { label: "Hook", seconds: "2-3", how: "talk, layout full, with a boxed hook line in sentence case (3-9 words) that names the pain; the presenter says the hook. The later talk scenes have no hook line: the captions carry them." },
       { label: "Problem", seconds: "3-5", how: "talk, layout full: the problem in plain words, one or two short sentences." },
       { label: "The product doing it", seconds: "6-10", how: "flow on phone screens while the voice continues (the task, a caption on each step), or talk with layout split or pip and the matching screen." },
       { label: "Result", seconds: "2-4", how: "talk, layout full: the result in one line, said to camera." },

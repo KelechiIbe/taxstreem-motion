@@ -254,7 +254,7 @@ steps: [{at, do, box?, target?, caption?, ...}] the timetable, at = seconds into
   {
     name: "talk",
     use: "UGC: a presenter from the cast talking to camera, lip-synced to the video's own voiceover (the studio makes each take from the voice after the build, so the voiceover must be in that presenter's voice). Layouts: the face full frame like a selfie video, split with a product screen, or the screen full frame with the presenter in a corner window. Every talk scene carries a small AI-generated tag.",
-    props: `presenter: a cast id. layout?: "full" (default) | "split" (product screen above, presenter below; beside in 16:9) | "pip" (screen fills the frame, presenter in a corner window). screen?: an image asset id (a library screen or screenshot) for split and pip. focus?: {x, y} point of the screen kept in view. hook?: a short line in creator-style boxed text near the top (the opening scene's hook, 3-9 words). Leave take and still alone: the studio fills them in.`,
+    props: `presenter: a cast id. layout?: "full" (default) | "split" (product screen above, presenter below; beside in 16:9) | "pip" (screen fills the frame, presenter in a corner window). screen?: an image asset id (a library screen or screenshot) for split and pip. focus?: {x, y} point of the screen kept in view. hook?: a short line in creator-style boxed text near the top, in sentence case like a creator's caption (3-9 words). Only on the opening talk scene, or one key turn later; the captions carry the rest. Leave take and still alone: the studio fills them in.`,
     example: { presenter: "<cast id>", layout: "full", hook: "POV: it's the 20th and VAT isn't done" },
     seconds: [2, 9],
   },

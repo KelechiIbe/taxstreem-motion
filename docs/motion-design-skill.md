@@ -60,6 +60,18 @@ This is what the studio's Claude follows when it writes scripts and builds video
 | Shimmer, scramble, highlighter, hand-drawn underline, gradient fill on the key words (Magic UI, Animate UI text effects) | scene prop `textFx` on scenes with `highlight` or `*accent*` words |
 | Small illustrated moments: a tick landing, confetti, a stamp (LottieFiles) | `lottie` scene, or scene prop `overlay` (behind the words unless `front: true`) |
 
+### Creator Talk (`creator-talk`)
+
+UGC presenter videos (Reels and TikTok, 20-45s, 9:16). One presenter from the cast, whose voice is the voiceover.
+
+- **Hook (2-3s):** `talk`, full frame, a boxed hook line of 3-9 words naming the pain; the presenter says it.
+- **Problem (3-5s):** `talk`, full frame, one or two short sentences.
+- **The product doing it (6-10s):** a `flow` on phone screens while the voice carries on, or `talk` with layout `split` or `pip` and the matching screen.
+- **Result (2-4s):** `talk`, the result in one line to camera.
+- **Close (2.5-3s):** `cta`; the presenter's last line is the call to action.
+
+Talk scenes stay under 9 seconds before a cutaway; cuts land on sentence starts; captions in the bold style. The takes are lip-synced to the scene's stretch of the voice, so changing a talk scene's timing remakes its take. AI-made presenters speak for TaxStreem or act out obvious skits, never as customers (no first-person results, savings or praise); real people speak only as themselves. The AI-generated tag stays on every talk scene.
+
 ### Sound: when it earns its place
 
 Sound design (`audio.sfx`) belongs on demos, walkthroughs, feature videos, launches and campaign videos; calm brand films can leave it off or run it at 0.3. The automatic cues follow what moves on screen, so most videos need no events of their own. Add one only where the picture does something the timeline can't see (a stamp landing in a custom scene, a drawer opening in a clip), and never stack two cues on one moment. Volume 0.4 to 0.7 under a voice.
