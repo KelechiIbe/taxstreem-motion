@@ -49,6 +49,9 @@ export function mediaIds(spec: VideoSpec): Set<string> {
     add(p.take);
     add(p.still);
     add(p.screen);
+    // props: the photo of a device and the real screenshot shown on it
+    add(p.photo);
+    add(p.screenshot);
     // Lottie animations: the lottie scene's own and any overlay
     add(p.lottie);
     if (p.overlay && typeof p.overlay === "object") add(p.overlay.lottie);

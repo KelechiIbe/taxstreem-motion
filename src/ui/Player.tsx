@@ -17,6 +17,8 @@ export function Player({ renderer, duration, timings, format, playback, busy, di
     if (canvas.current && !attached.current) {
       attached.current = true;
       renderer.attach(canvas.current);
+      // a player that mounts after the video loaded (switching from the plan or script) shows the frame at once
+      renderer.seek(tRef.current);
     }
   }, [renderer]);
 

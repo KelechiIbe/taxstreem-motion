@@ -142,6 +142,7 @@ export function registerTools(server: McpServer, ctx: Ctx) {
           `\nPLATFORMS: ${PLATFORMS.join(", ")}. FORMATS: 9:16 (Reels, TikTok, status), 1:1 (feeds), 16:9 (LinkedIn, YouTube, website).`,
           `\nTEMPLATES (template, optional: each kind has a default):\n${blueprintMenu()}`,
           `\nLOOKS: ${LOOKS.map((l) => `${l.id} (${l.name})`).join(", ")}. TaxStreem Calm is the default.`,
+          `\nSHOW THE REAL THING (default): receipts, invoices, statements, spreadsheets, chats and bank alerts are drawn as the real objects, never icons. An app people know (WhatsApp, Excel, a bank app) looks best as a real screenshot on a real photo of a phone or laptop: when a video shows one, ask the person for a screenshot and a device photo (or license an Envato photo of a hand holding a phone with a blank screen), and add them with add_media.`,
         ].join("\n"),
       ),
     ),

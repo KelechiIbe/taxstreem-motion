@@ -26,7 +26,8 @@ export async function callTool<T>(o: { cred: ClaudeCred; system: string; message
   let messages = o.messages;
   const usage = { input: 0, output: 0 };
   for (let attempt = 0; attempt < 2; attempt++) {
-    const out = await post(o.cred, {
+    // streamed, so a long answer isn't dropped by the connection's idle timeout while Claude is still writing
+    const out = await stream(o.cred, {
       model: MODEL(),
       max_tokens: o.maxTokens ?? 16000,
       system: [{ type: "text", text: `${o.system}\n\nAlways answer by calling the ${o.tool.name} tool exactly once.`, cache_control: { type: "ephemeral" } }],
@@ -36,9 +37,12 @@ export async function callTool<T>(o: { cred: ClaudeCred; system: string; message
     });
     usage.input += out.usage?.input_tokens ?? 0;
     usage.output += out.usage?.output_tokens ?? 0;
+    // an answer cut off at the size limit holds only the fields written so far (often the reply without the video):
+    // never use it, or the team reads a reply describing changes that were never saved
+    if (out.stop_reason === "max_tokens")
+      throw new Error("Claude's answer was cut off at its size limit before the video was finished, so nothing was saved. Ask again, or split the change into smaller steps.");
     const block = (out.content ?? []).find((b: any) => b.type === "tool_use" && b.name === o.tool.name);
     if (block) return { input: block.input as T, usage };
-    if (out.stop_reason === "max_tokens") throw new Error("Claude ran out of room writing the video. Try a shorter brief.");
     const said = (out.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n").trim();
     messages = [...o.messages, { role: "assistant", content: said || "(no answer)" }, { role: "user", content: `Call the ${o.tool.name} tool now with your complete answer.` }];
   }
@@ -71,6 +75,74 @@ export async function claudeFetch(cred: ClaudeCred, path: string, init: { method
   return out;
 }
 
-async function post(cred: ClaudeCred, payload: Record<string, unknown>): Promise<any> {
-  return claudeFetch(cred, "/v1/messages", { body: payload });
+/** One streamed Messages call, gathered into the same shape as a plain response. */
+async function stream(cred: ClaudeCred, payload: Record<string, unknown>): Promise<{ content: any[]; stop_reason: string | null; usage: { input_tokens: number; output_tokens: number } }> {
+  const headers: Record<string, string> = { "content-type": "application/json", "x-api-key": cred.key, "anthropic-version": "2023-06-01" };
+  if (cred.workspace) headers["anthropic-workspace-id"] = cred.workspace;
+  const res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers, body: JSON.stringify({ ...payload, stream: true }) });
+  if (!res.ok || !res.body) {
+    const out: any = await res.json().catch(() => ({}));
+    throw new Error(claudeError(res.status, String(out?.error?.message || res.statusText)));
+  }
+  const content: any[] = [];
+  const json: string[] = [];
+  let stop: string | null = null;
+  const usage = { input_tokens: 0, output_tokens: 0 };
+  const take = (raw: string) => {
+    const data = raw
+      .split("\n")
+      .filter((l) => l.startsWith("data:"))
+      .map((l) => l.slice(5).trimStart())
+      .join("\n");
+    if (!data) return;
+    const ev = JSON.parse(data);
+    switch (ev.type) {
+      case "message_start":
+        usage.input_tokens = ev.message?.usage?.input_tokens ?? 0;
+        usage.output_tokens = ev.message?.usage?.output_tokens ?? 0;
+        break;
+      case "content_block_start":
+        content[ev.index] = { ...ev.content_block };
+        json[ev.index] = "";
+        if (content[ev.index].type === "text") content[ev.index].text = content[ev.index].text ?? "";
+        break;
+      case "content_block_delta":
+        if (ev.delta?.type === "text_delta") content[ev.index].text += ev.delta.text;
+        else if (ev.delta?.type === "input_json_delta") json[ev.index] += ev.delta.partial_json;
+        break;
+      case "content_block_stop": {
+        const b = content[ev.index];
+        if (b?.type === "tool_use") {
+          try {
+            b.input = json[ev.index] ? JSON.parse(json[ev.index]) : {};
+          } catch {
+            b.input = {}; // a cut-off block; stop_reason says so
+          }
+        }
+        break;
+      }
+      case "message_delta":
+        if (ev.delta?.stop_reason) stop = ev.delta.stop_reason;
+        if (ev.usage?.output_tokens) usage.output_tokens = ev.usage.output_tokens;
+        break;
+      case "error":
+        throw new Error(claudeError(ev.error?.type === "overloaded_error" ? 529 : 500, String(ev.error?.message || "stream error")));
+    }
+  };
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    // CRLF is normalised over the whole buffer, so a pair split between two chunks still joins up
+    buf = (buf + dec.decode(value, { stream: true })).replace(/\r\n/g, "\n");
+    let cut: number;
+    while ((cut = buf.indexOf("\n\n")) >= 0) {
+      take(buf.slice(0, cut));
+      buf = buf.slice(cut + 2);
+    }
+  }
+  if (buf.trim()) take(buf);
+  return { content: content.filter(Boolean), stop_reason: stop, usage };
 }

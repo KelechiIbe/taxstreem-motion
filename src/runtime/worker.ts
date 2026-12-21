@@ -27,6 +27,9 @@ const fontSet = self.fonts as unknown as FontFaceSet;
 let fontsReady: Promise<void> = Promise.resolve();
 const cancelled = new Set<string>();
 let seekToken = 0;
+// the last time the preview showed, so a canvas that arrives later (the player mounting after the video loaded)
+// draws the same frame straight away
+let lastT = 0;
 
 const post = (msg: unknown, transfer: Transferable[] = []) => self.postMessage(msg, transfer);
 
@@ -76,6 +79,13 @@ self.onmessage = async (e: MessageEvent) => {
       case "canvas":
         preview = m.canvas as OffscreenCanvas;
         pctx = preview.getContext("2d", { alpha: false }) as OffscreenCanvasRenderingContext2D;
+        // the video may have loaded before this canvas existed (the player mounts when the studio switches to the
+        // video view): size it and draw the current frame now instead of leaving it blank until the next seek
+        if (comp) {
+          preview.width = comp.stage.W;
+          preview.height = comp.stage.H;
+          await seekPreview(lastT);
+        }
         break;
       case "images":
         for (const [id, bmp] of Object.entries(m.images as Record<string, ImageBitmap>)) images.set(id, bmp);
@@ -87,6 +97,7 @@ self.onmessage = async (e: MessageEvent) => {
         await fontsReady;
         current = { spec: m.spec, format: m.format, words: m.words, beats: m.beats };
         comp = build(m.scale ?? 0.5);
+        lastT = m.t ?? 0;
         if (preview && comp) {
           preview.width = comp.stage.W;
           preview.height = comp.stage.H;
@@ -136,6 +147,7 @@ self.onmessage = async (e: MessageEvent) => {
 
 /** Draws the preview at t; if video frames are still decoding, draws again once they arrive. */
 async function seekPreview(t: number) {
+  lastT = t;
   if (!comp || !pctx) return;
   const token = ++seekToken;
   comp.render(pctx, t);

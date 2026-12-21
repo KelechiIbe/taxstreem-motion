@@ -12,6 +12,7 @@ import { flow } from "./flow";
 import { obituary, versus } from "./campaign";
 import { lottieScene, marquee, network, orbit } from "./motionkit";
 import { talk } from "./ugc";
+import { prop } from "./props";
 
 export interface MediaFrame {
   source: CanvasImageSource & { width: number; height: number };
@@ -3715,6 +3716,7 @@ function drawDevice(c: SceneCtx, kind: "phone" | "laptop" | "browser", box: { x:
 
 export const TEMPLATES: Record<string, Template> = {
   flow,
+  prop,
   obituary,
   versus,
   network,

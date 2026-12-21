@@ -16,6 +16,10 @@ import { BUCKET, requireUser } from "./_lib/db";
 export const config: Config = { background: true };
 
 const MAX_DOWNLOAD = 700 * 1024 * 1024;
+// the function's temporary disk holds about 512 MB, shared with the ffmpeg copy and the converted clip: a clip bigger
+// than this is converted by ffmpeg straight from the link instead of being saved first
+const DISK_ROOM = 360 * 1024 * 1024;
+const MAX_REMOTE = 3000 * 1024 * 1024;
 const MAX_STORED = 48 * 1024 * 1024;
 const VIDEO = /\.(mp4|mov|m4v|webm|mkv|avi)$/i;
 const IMAGE = /\.(jpe?g|png|webp|tiff?|heic|avif)$/i;
@@ -65,12 +69,17 @@ export default async (req: Request) => {
       writeFileSync(file, Buffer.from(await data.arrayBuffer()));
       name = input.uploadedPath.split("/").pop() ?? name;
     } else {
-      const got = await downloadTo(input.url!, file);
+      const got = await downloadTo(input.url!, file, input.kind === "video");
       name = got.name;
+      if (got.remote) {
+        file = got.remote;
+        await update({ message: `Converting ${input.title} straight from the link (it's large)` });
+      }
     }
+    const remote = /^https:\/\//i.test(file);
 
     // ---- a ZIP (Envato music and sound effects come zipped): pick the right file inside
-    if (isZip(file)) {
+    if (!remote && isZip(file)) {
       await update({ message: `Unzipping ${input.title}` });
       const picked = fromZip(file, input.kind, work);
       file = picked.path;
@@ -82,6 +91,7 @@ export default async (req: Request) => {
     const kind: "image" | "video" | "audio" = probe.video && !probe.duration ? "image" : probe.video && (VIDEO.test(name) || (probe.duration ?? 0) > 0.5) && input.kind !== "photo" ? "video" : probe.audio && !probe.video ? "audio" : IMAGE.test(name) || input.kind === "photo" ? "image" : probe.audio ? "audio" : "video";
     if ((input.kind === "music" || input.kind === "sfx") && kind !== "audio") throw new Error(`Expected a sound file but got ${kind === "image" ? "a picture" : "a video"} (${name}).`);
     if (input.kind === "photo" && kind !== "image") throw new Error(`Expected a photo but got ${kind === "audio" ? "a sound file" : "a video"} (${name}). Vector and PSD items need a JPG or PNG version.`);
+    if (remote && kind !== "video") throw new Error(`${name} is too large for the studio to take in (only clips over ${Math.round(DISK_ROOM / 1048576)} MB are converted from the link).`);
 
     const uid = crypto.randomUUID().slice(0, 8);
     const base = `motion/${project.id}`;
@@ -191,22 +201,39 @@ export default async (req: Request) => {
 
 // ---------------------------------------------------------------- downloading
 
-async function downloadTo(url: string, file: string): Promise<{ name: string }> {
+async function downloadTo(url: string, file: string, video = false): Promise<{ name: string; remote?: string }> {
   if (!/^https:\/\//i.test(url)) throw new Error("The download link must be https.");
   const res = await fetch(url, { redirect: "follow" });
   if (!res.ok || !res.body) throw new Error(`The download link answered ${res.status}. Links from Envato expire after a while: download it again and pass the new link.`);
   const len = Number(res.headers.get("content-length") || 0);
-  if (len > MAX_DOWNLOAD) throw new Error(`The file is ${Math.round(len / 1048576)} MB; the studio takes up to ${MAX_DOWNLOAD / 1048576} MB.`);
-  let seen = 0;
-  const counted = Readable.fromWeb(res.body as any).on("data", (c: Buffer) => {
-    seen += c.length;
-    if (seen > MAX_DOWNLOAD) counted.destroy(new Error(`The file is over ${MAX_DOWNLOAD / 1048576} MB.`));
-  });
-  await pipeline(counted, createWriteStream(file));
   const cd = res.headers.get("content-disposition") ?? "";
   const fromHeader = cd.match(/filename\*=UTF-8''([^;]+)/i)?.[1] ?? cd.match(/filename="?([^";]+)"?/i)?.[1];
   const fromUrl = decodeURIComponent(new URL(res.url || url).pathname.split("/").pop() ?? "");
-  return { name: (fromHeader ? decodeURIComponent(fromHeader) : fromUrl) || "download" };
+  const name = (fromHeader ? decodeURIComponent(fromHeader) : fromUrl) || "download";
+  const max = video ? MAX_REMOTE : MAX_DOWNLOAD;
+  if (len > max) throw new Error(`The file is ${Math.round(len / 1048576)} MB; the studio takes up to ${Math.round(max / 1048576)} MB.`);
+  // a big clip doesn't fit on the temporary disk: ffmpeg reads it from the link (it only needs the first minute)
+  if (video && len > DISK_ROOM) {
+    await res.body.cancel().catch(() => {});
+    return { name, remote: res.url || url };
+  }
+  let seen = 0;
+  let tooBig = false;
+  const counted = Readable.fromWeb(res.body as any).on("data", (c: Buffer) => {
+    seen += c.length;
+    if (seen > (video ? DISK_ROOM : MAX_DOWNLOAD)) {
+      tooBig = true;
+      counted.destroy(new Error(`The file is over ${Math.round((video ? DISK_ROOM : MAX_DOWNLOAD) / 1048576)} MB.`));
+    }
+  });
+  try {
+    await pipeline(counted, createWriteStream(file));
+  } catch (e) {
+    if (!(video && tooBig)) throw e;
+    rmSync(file, { force: true });
+    return { name, remote: res.url || url }; // no size given up front: switch to reading from the link
+  }
+  return { name };
 }
 
 function isZip(file: string): boolean {
