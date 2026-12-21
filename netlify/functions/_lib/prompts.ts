@@ -1,6 +1,7 @@
 // The motion-design skill: what Claude knows when it writes scripts, designs videos and reviews
 // rendered frames. Templates and looks come from the runtime, so the prompt never drifts from it.
 import { CATALOG, ICON_NAMES, SCENE_FX, TRANSITIONS } from "../../../src/runtime/catalog";
+import { SFX_CUES } from "../../../src/runtime/sfx";
 import { BLUEPRINTS } from "../../../src/runtime/blueprints";
 import { LOOKS } from "../../../src/runtime/looks";
 import { AUDIENCES, PRODUCTS, VIDEO_TYPES, typeMenu } from "../../../src/runtime/videotypes";
@@ -24,7 +25,7 @@ const SPEC_SHAPE = `{
   "scenes": [
     { "id": "hook", "type": "<template>", "duration": 3.2, "transition"?: "${TRANSITIONS.join('" | "')}", "theme"?: "light" | "dark" | "blue", "props": { ... }, "note"?: "why this scene exists" }
   ],
-  "audio"?: { "music"?: "<audio asset id>", "musicVolume"?: 0.3, "musicStart"?: 0, "voice"?: "<voice asset id>", "voiceVolume"?: 1, "voiceDelay"?: 0.4, "duck"?: true },
+  "audio"?: { "music"?: "<audio asset id>", "musicVolume"?: 0.3, "musicStart"?: 0, "voice"?: "<voice asset id>", "voiceVolume"?: 1, "voiceDelay"?: 0.4, "duck"?: true, "sfx"?: { "volume"?: 0.6, "auto"?: true, "events"?: [{ "scene"?: "<scene id>", "at": 1.2, "sound": "<kit cue | sound asset id | sfx:<description>>", "gain"?: 0.6 }] } },
   "captions"?: { "enabled": true, "style"?: "box" | "bold" },
   "brandBug"?: false,
   "snapToBeats"?: false
@@ -82,6 +83,7 @@ const MEDIA = `# Photos, clips and stock
 - In a VIDEO spec, use only assets that are uploaded. If the approved script still has an envato: request that hasn't been replaced by a file, build that scene without the missing media (kinetic, ui, icons or a title work well) and say which Envato files are still missing; never put envato: in a spec.
 - Automatic stock ("stock:photo:<words>" or "stock:video:<words>" in a spec, fetched from Pexels) works only when the context says Pexels stock is on. Use at most 5 per answer, and prefer the team's own media.
 - For an illustration or a scene no photo can show, you may request an AI image: "generate:<a precise prompt describing subject, setting, light, style>". At most 2 per answer. Never generate pictures of real, named people, logos, documents with readable text, or anything that could be mistaken for a real customer.
+- For a moving shot that no product screen, photo or stock clip can give (a Lagos market waking up, a shop owner locking up at dusk, an accountant's desk at night), you may request an AI clip in a media field: "genvideo:<the shot: subject, setting, light, lens and style> || <camera and motion: one slow move, e.g. slow push in, gentle handheld drift>". The studio makes a still first, then animates it with ElevenLabs' video model into a 6-second silent clip (9:16 for 9:16 videos, 16:9 otherwise). At most 2 per answer; each takes a few minutes and spends real credits, so keep them for the hero moments (an opener, a turn in the story). Same rules as AI images; people and places look Nigerian when the context is Nigerian.
 - People and places should look Nigerian when the context is Nigerian.
 - Documents the team attaches (Word, PDF or text: briefs, notes, articles) are source material to read. Use their facts and wording; never use a document id as media.
 
@@ -114,7 +116,8 @@ Flow turns static product screens into the product working. When a scene shows s
 
 const SOUND = `# Sound
 - Voiceover with word timings: set audio.voice to its id and captions.enabled to true. Cut scenes where sentences start: each scene covers the sentence it illustrates, starting ~0.2s before it. Total length ≈ voice length + about 1.5s. On-screen text complements the voice; it isn't a transcript. Kinetic phrases can land on exact word times.
-- Music with beats: set audio.music. Durations that are whole multiples of the beat interval (60/bpm seconds) feel intentional; set snapToBeats to true for punchy edits. With a voiceover, musicVolume 0.25–0.35 (it ducks automatically); music alone, 0.8–1.0.`;
+- Music with beats: set audio.music. Durations that are whole multiples of the beat interval (60/bpm seconds) feel intentional; set snapToBeats to true for punchy edits. With a voiceover, musicVolume 0.25–0.35 (it ducks automatically); music alone, 0.8–1.0.
+- Sound design: set audio.sfx to {} on product demos, walkthroughs, feature videos, launches and campaign videos. The studio then places quiet cues from its kit (made with ElevenLabs Sound Effects) on the moments that move: a whoosh on moving transitions, a shimmer on star and mark transitions and the logo, taps on clicks, soft keys while typing, ticks while figures roll, a pop on confirmations and Lotties, a soft rise when a screen builds. volume 0.4–0.7 (default 0.6); leave it off, or at 0.3, for calm brand films where the music carries the feeling. Add events only for moments the automatic cues miss, at most four: {scene, at (seconds into that scene), sound}, where sound is a kit cue (${SFX_CUES.join(", ")}), a sound-effect asset id, or "sfx:<a precise description>" to have one made (at most 3 per answer, e.g. "sfx:a cash drawer sliding open, short and clean"). Never stack cues on one moment.`;
 
 const SAMPLES = `# Samples to replicate or tweak
 The team may share a sample motion design (an uploaded video, shown to you as a labelled frame sheet with its cut times, shot lengths, tempo and main colours; or a YouTube link, of which you only see the title and thumbnail). When they ask you to replicate it or use it as a starting point:
@@ -237,7 +240,7 @@ The team (or their assistant) gives you a brief: what kind of video, for whom, a
 - Claims: list every product claim the video makes, each one Live in the claims list. Gated, Partial, Coming and Never items stay out (Coming only as "coming in <month> <year>" when the brief is about it).
 - Story: beats with seconds that add up to the length. For each beat: what is said (voiceover or on-screen words), what is shown, and the moves. Product beats are flows on library screens: name the screens by library key (product/device/slug, a state with --state, a full page with #full) on the device that suits the format (iphone or android for 9:16, desktop for 16:9), and the steps (assemble, click, count, scroll, go...) in plain words.
 - Media: everything the video needs that isn't a library screen: photos and clips (say what they show, the mood, the orientation), music and sound effects. For each, the source: "pexels" (free stock the studio fetches by itself, best for generic people, places and objects), "envato" (licensed stock picked by the team's assistant through Envato, best for premium footage, music and specific shots), "elevenlabs" (music or sound effects generated to length), "library" or "team" (the team must supply it, e.g. a recording of a real filing). Give a search query of 2-6 words for stock.
-- Voice and music: whether there is a voiceover and how it sounds (a calm, warm Nigerian voice unless the brief says otherwise), and the music's mood, tempo and source.
+- Voice and music: whether there is a voiceover and how it sounds (a calm, warm Nigerian voice unless the brief says otherwise), the music's mood, tempo and source, and whether the video gets sound design (on for demos, walkthroughs, features, launches and campaign videos).
 - Checks: run the campaign's checks and the truth rules on your own plan: every claim live; real deadlines only; no invented numbers, customers or quotes; demo figures never presented as facts; no revenue-service endorsement or logos; accountants never cast as replaced; no person mocked; the Transparency Test. Mark each ok or not, with a note.
 - Needs: what a person must do or confirm before publishing (Kelechi signs off a statement of law; a real recording or consent; a screen the library lacks). Empty if nothing.
 - Revisions: when the team asks for a change, change only that and keep the rest of the plan word for word.

@@ -34,6 +34,8 @@ export interface AudioSpec {
   voiceDelay?: number;
   /** Lower the music while the voice speaks. Default true. */
   duck?: boolean;
+  /** Sound design: automatic cues from the kit (sfx.ts) and the spec's own events. */
+  sfx?: boolean | { volume?: number; auto?: boolean; events?: { scene?: string; at: number; sound: string; gain?: number }[] };
 }
 
 export type PaletteSpec = "brand" | "look" | { primary?: string; secondary?: string; tertiary?: string; ink?: string; paper?: string };

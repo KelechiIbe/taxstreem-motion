@@ -176,6 +176,63 @@ export async function generateImage(key: string, prompt: string, aspect = "9:16"
   throw new HttpError(504, "The image took too long. Try again.");
 }
 
+// ---------------------------------------------------------------- AI video clips
+
+export const VIDEO_MODEL = "veo-3.1-fast-generate-001";
+
+/**
+ * A short silent clip from ElevenLabs' video models, animated from a still (image to video): the still is made
+ * first from the same prompt, so the clip starts on a picture that was checked and doubles as its poster.
+ */
+export async function generateVideo(
+  key: string,
+  o: { prompt: string; motion?: string; aspect: string; seconds?: number; start?: { buf: Buffer; mime: string }; model?: string },
+  onWait?: (s: string) => Promise<void>,
+): Promise<{ buf: Buffer; mime: string; model: string; width: number; height: number; seconds: number; poster: { buf: Buffer; mime: string } }> {
+  const model_id = o.model || VIDEO_MODEL;
+  // Veo makes 9:16 and 16:9; square videos crop a 16:9 clip
+  const aspect = o.aspect === "9:16" ? "9:16" : "16:9";
+  const seconds = [4, 6, 8].reduce((a, b) => (Math.abs(b - (o.seconds ?? 6)) < Math.abs(a - (o.seconds ?? 6)) ? b : a), 6);
+  await onWait?.("Making the first frame");
+  const start = o.start ?? (await generateImage(key, o.prompt, aspect));
+  const res = await fetch("https://api.elevenlabs.io/v1/flows/video", {
+    method: "POST",
+    headers: { "xi-api-key": key, "content-type": "application/json" },
+    body: JSON.stringify({
+      model_id,
+      prompt: `${o.prompt}${o.motion ? `. Camera and motion: ${o.motion}` : ""}`.slice(0, 2000),
+      duration_secs: seconds,
+      aspect_ratio: aspect,
+      resolution: "1080p",
+      generate_audio: false,
+      negative_prompt: "text, captions, watermark, logo, distorted hands, extra fingers, warped faces",
+      start_frame: { type: "inline_base64", content_base64: start.buf.toString("base64"), mime_type: start.mime },
+    }),
+  });
+  const out: any = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const why = out?.detail?.message || out?.detail || out?.message || res.statusText;
+    if (res.status === 402) throw new HttpError(400, "ElevenLabs video generation needs a Pro plan or higher on the team's ElevenLabs account.");
+    if (res.status === 401 || res.status === 403) throw new HttpError(400, `ElevenLabs refused the video request (${res.status}). The key needs the Image & Video permission. ${typeof why === "string" ? why : ""}`.trim());
+    throw new HttpError(502, `ElevenLabs couldn't start the video (${res.status}): ${typeof why === "string" ? why : JSON.stringify(why)}`);
+  }
+  const id = out.id ?? out.generation_id;
+  const began = Date.now();
+  while (Date.now() - began < 9 * 60_000) {
+    await new Promise((r) => setTimeout(r, 5000));
+    const g = await fetch(`https://api.elevenlabs.io/v1/flows/video/${encodeURIComponent(id)}`, { headers: { "xi-api-key": key } });
+    const st: any = await g.json().catch(() => ({}));
+    if (st.status === "completed" && st.content_url) {
+      const file = await fetchBuffer(st.content_url, 200 * 1024 * 1024);
+      const [w, h] = aspect === "9:16" ? [1080, 1920] : [1920, 1080];
+      return { buf: file.buf, mime: st.content_mime_type || file.mime || "video/mp4", model: model_id, width: w, height: h, seconds, poster: start };
+    }
+    if (st.status === "failed") throw new HttpError(502, `ElevenLabs couldn't make that clip: ${st.error_message || st.failure_reason || "failed"}`);
+    await onWait?.(st.status === "generating" ? `Generating the clip (${Math.round((Date.now() - began) / 1000)}s)` : "Waiting for ElevenLabs");
+  }
+  throw new HttpError(504, "The clip took too long. Try again.");
+}
+
 // ---------------------------------------------------------------- YouTube references
 
 export interface YouTubeRef {

@@ -7,6 +7,7 @@ import { deleteProject } from "../lib/projects";
 import { Renderer, type Loaded } from "../lib/renderer";
 import { api, check, fileUrl, sb, upload } from "../lib/supabase";
 import { clipSounds, mediaIds } from "../runtime/audioplan";
+import { cuesIn, sfxPlan, sfxSettings } from "../runtime/sfx";
 import { getLook } from "../runtime/looks";
 import type { Format, PaletteSpec, Script, VideoSpec } from "../runtime/types";
 import { checkSpec } from "../runtime/validate";
@@ -285,12 +286,43 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     };
   }, [spec, format, assets]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // audio mix for preview and export: voice, music and any clip sound
+  // audio mix for preview and export: voice, music, any clip sound and the sound design
   const sounds = useMemo(() => (spec && loaded ? clipSounds(spec, loaded.timings, (id) => byId.get(id)?.kind === "video") : []), [spec, loaded?.timings, byId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cues = useMemo(() => (spec && loaded ? sfxPlan(spec, loaded.timings, getLook(spec.look).motion.transition) : []), [spec, loaded?.timings]); // eslint-disable-line react-hooks/exhaustive-deps
+  const kit = useMemo(() => {
+    const m = new Map<string, AssetRow>();
+    for (const a of [...assets].reverse()) if (a.project_id === null && a.meta?.library === "sfx" && a.meta?.cue && !m.has(a.meta.cue)) m.set(a.meta.cue, a);
+    return m;
+  }, [assets]);
+  // the first video that asks for sound design has the team's kit made (three cues a call)
+  const kitAsked = useRef(new Set<string>());
+  useEffect(() => {
+    const missing = cuesIn(cues).filter((c) => !kit.has(c) && !kitAsked.current.has(c));
+    if (!missing.length) return;
+    missing.forEach((c) => kitAsked.current.add(c));
+    (async () => {
+      setStage("Making the sound kit");
+      let left = missing;
+      for (let i = 0; i < 6 && left.length; i++) {
+        const r = await api<{ missing: string[] }>("motion-sfx", { cues: left });
+        left = r.missing;
+      }
+      await loadAssets();
+    })()
+      .catch((e) => setErr(`Sound kit: ${(e as Error).message}`))
+      .finally(() => setStage(null));
+  }, [cues, kit]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cueSet = useMemo(() => {
+    const vol = spec ? (sfxSettings(spec)?.volume ?? 0) : 0;
+    return cues.flatMap((e) => {
+      const a = kit.get(e.sound) ?? byId.get(e.sound);
+      return a ? [{ id: a.id, path: a.path, at: e.t, gain: e.gain * vol, dur: e.dur }] : [];
+    });
+  }, [cues, kit, byId, spec]);
   useEffect(() => {
     let live = true;
     const dur = loaded?.duration ?? 0;
-    if (!spec || dur <= 0 || (!voice && !music && !sounds.length)) {
+    if (!spec || dur <= 0 || (!voice && !music && !sounds.length && !cueSet.length)) {
       setMixed(null);
       playback.buffer = null;
       return;
@@ -304,7 +336,8 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           return { ...c, buffer };
         }),
       );
-      const buf = await mix({ duration: dur, voice: v, music: m, voiceVolume: spec.audio?.voiceVolume, voiceDelay: spec.audio?.voiceDelay, musicVolume: spec.audio?.musicVolume, musicStart: spec.audio?.musicStart, duck: spec.audio?.duck, clips });
+      const sfx = await Promise.all(cueSet.map(async (c) => ({ at: c.at, gain: c.gain, dur: c.dur, buffer: await decodeUrl(`sfx:${c.id}`, await fileUrl(c.path)).catch(() => null) })));
+      const buf = await mix({ duration: dur, voice: v, music: m, voiceVolume: spec.audio?.voiceVolume, voiceDelay: spec.audio?.voiceDelay, musicVolume: spec.audio?.musicVolume, musicStart: spec.audio?.musicStart, duck: spec.audio?.duck, clips, sfx });
       if (!live) return;
       setMixed(buf);
       playback.buffer = buf;
@@ -312,7 +345,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     return () => {
       live = false;
     };
-  }, [loaded?.duration, JSON.stringify(spec?.audio ?? null), voice?.id, music?.id, JSON.stringify(sounds)]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loaded?.duration, JSON.stringify(spec?.audio ?? null), voice?.id, music?.id, JSON.stringify(sounds), JSON.stringify(cueSet)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // after each new current version: poster thumbnail, then (once per AI version) the frame review
   useEffect(() => {
@@ -882,6 +915,7 @@ function AssetsPanel(p: {
     }
     if (a.kind === "lottie") return `Lottie · ${Number(m.duration ?? 0).toFixed(1)}s a play${m.source === "lottiefiles" ? " · LottieFiles" : ""}`;
     if (a.kind === "reference") return `Sample · ${Number(m.duration ?? 0).toFixed(1)}s · ${(m.shots ?? []).length} shots${m.bpm ? ` · ${Math.round(m.bpm)} BPM` : ""}`;
+    if (a.kind === "audio" && m.sfx) return "Sound effect · ElevenLabs";
     return `${Number(m.duration ?? 0).toFixed(1)}s${m.bpm ? ` · ${Math.round(m.bpm)} BPM` : ""}${a.kind === "voice" ? (m.words?.length ? " · timed" : " · no timings") : ""}`;
   };
   return (

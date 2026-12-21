@@ -60,6 +60,10 @@ This is what the studio's Claude follows when it writes scripts and builds video
 | Shimmer, scramble, highlighter, hand-drawn underline, gradient fill on the key words (Magic UI, Animate UI text effects) | scene prop `textFx` on scenes with `highlight` or `*accent*` words |
 | Small illustrated moments: a tick landing, confetti, a stamp (LottieFiles) | `lottie` scene, or scene prop `overlay` (behind the words unless `front: true`) |
 
+### Sound: when it earns its place
+
+Sound design (`audio.sfx`) belongs on demos, walkthroughs, feature videos, launches and campaign videos; calm brand films can leave it off or run it at 0.3. The automatic cues follow what moves on screen, so most videos need no events of their own. Add one only where the picture does something the timeline can't see (a stamp landing in a custom scene, a drawer opening in a clip), and never stack two cues on one moment. Volume 0.4 to 0.7 under a voice.
+
 ### Effects: when they earn their place
 
 The effect library (`src/runtime/fx.ts`, `src/runtime/motionkit.ts`) rebuilds what the team liked in Aceternity UI, Magic UI, Animate UI, BeUI and uselayouts as canvas drawing, because React components can't run inside a frame-exact renderer. Springs come from Motion's spring generator (`motion`), evaluated at `t` so every frame stays a pure function of time. MotionVFX, Dribbble and ThreeUI were reference only.
