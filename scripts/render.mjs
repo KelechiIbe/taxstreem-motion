@@ -6,6 +6,7 @@
 //   node scripts/render.mjs spec.json --format 9:16 --out out.mp4 [--fps 30] [--audio mix.wav]
 //   node scripts/render.mjs spec.json --format 16:9 --sheet sheet.jpg
 //   node scripts/render.mjs spec.json --format 1:1 --frames 0.5,2,4 --frames-dir shots/
+//   node scripts/render.mjs spec.json --format 16:9 --frozen [--hold 0.6]   (lists stretches that hold still)
 //   options: --asset id=path/to/image.png (repeatable), --words words.json, --beats beats.json,
 //            --look glass (override the spec's look), --palette brand|look, --theme light|dark|blue
 import { createServer } from "node:http";
@@ -102,6 +103,53 @@ if (frames) {
     writeFileSync(f, toBuf(url));
     console.log("frame:", f);
   }
+}
+
+// --frozen: the frozen-time check from motion-video-kit's quality bar. Samples the video at 12 fps,
+// measures how much each frame differs from the one before, and lists stretches that hold still for
+// longer than --hold seconds (default 0.6), leaving out the last scene (the end card may rest).
+if (args.includes("--frozen")) {
+  const step = 1 / 12;
+  const hold = Number(opt("hold", 0.6));
+  const diffs = await page.evaluate(
+    async ([dur, st]) => {
+      const W = 192;
+      const H = 108;
+      const cv = new OffscreenCanvas(W, H);
+      const g = cv.getContext("2d", { willReadFrequently: true });
+      let prev = null;
+      const out = [];
+      for (let t = 0; t <= dur + 1e-6; t += st) {
+        const url = await window.lab.frame(t, "image/jpeg", 0.7);
+        const bmp = await createImageBitmap(await (await fetch(url)).blob());
+        g.drawImage(bmp, 0, 0, W, H);
+        const d = g.getImageData(0, 0, W, H).data;
+        if (prev) {
+          let sum = 0;
+          for (let i = 0; i < d.length; i += 4) sum += Math.abs(d[i] - prev[i]) + Math.abs(d[i + 1] - prev[i + 1]) + Math.abs(d[i + 2] - prev[i + 2]);
+          out.push({ t, v: sum / (W * H * 3) });
+        }
+        prev = d;
+      }
+      return out;
+    },
+    [info.duration, step],
+  );
+  const lastStart = info.timings.length > 1 ? info.timings[info.timings.length - 1].start : info.duration;
+  const still = 0.12;
+  const holds = [];
+  let from = null;
+  for (const d of diffs) {
+    if (d.v < still) from ??= d.t - step;
+    else if (from !== null) {
+      if (d.t - step - from > hold && from < lastStart) holds.push([from, d.t - step]);
+      from = null;
+    }
+  }
+  if (from !== null && info.duration - from > hold && from < lastStart) holds.push([from, info.duration]);
+  const sceneAt = (t) => info.timings.find((tm) => t >= tm.start && t < tm.start + tm.duration)?.id ?? "?";
+  const total = holds.reduce((a, [x, y]) => a + (y - x), 0);
+  console.log(holds.length ? `frozen: ${holds.length} still stretch(es) over ${hold}s, ${total.toFixed(1)}s in all:\n` + holds.map(([x, y]) => `- ${x.toFixed(2)}s to ${y.toFixed(2)}s (${(y - x).toFixed(2)}s) in scene "${sceneAt(x)}"`).join("\n") : `frozen: no still stretch over ${hold}s`);
 }
 
 const out = opt("out");

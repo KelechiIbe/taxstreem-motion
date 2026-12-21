@@ -11,6 +11,7 @@ This is what the studio's Claude follows when it writes scripts and builds video
 5. **Rhythm.** Type and montage beats of 0.6-1.5s, product moments of 3-6s. Quick entrances (0.35-0.7s, fast-out-slow-in, a touch of blur), calm holds, exits faster than entrances.
 6. **Restraint.** One ground and one accent per video, gradient glows instead of flat fills, at most one dark/light flip, never more than two lines of type at once.
 7. **Land on the brand.** The mark swells, draws or assembles; wordmark; a CTA pill with the URL.
+8. **The product works on screen.** Static screens become a journey: a cursor or fingertip presses real buttons, figures roll up to their real values, panels slide in, confirmations land, and every action visibly causes something. One actor carries the viewer across screens; the camera starts wide, moves in on each step and pulls back when the screen changes. Feedback is never faked: only screens, figures and messages the product really has.
 
 ## Vocabulary: move → how the engine does it
 
@@ -40,6 +41,13 @@ This is what the studio's Claude follows when it writes scripts and builds video
 | Gradient circles sweeping (Google Vids) | transition `blob` |
 | Motion-blurred whip (iBanPay, LemFi) | transition `whip` |
 | Black-and-white footage, small mixed type (Hyperliquid) | `media` with `grade: "mono"`, small centred headline, editorial look |
+| A user journey across real screens, captions swapping per step | `flow` with `screens` and a `steps` timetable |
+| Click or tap on a real button: hover, dip, spring back, ripple | `flow` step `click` (a fingertip on phone screens) |
+| Typing into a real field, placeholder clears, caret | `flow` step `type` |
+| A figure on the screen rolls up and lands on its real value | `flow` step `count` (the renderer finds the figure and matches its font, colour and alignment) |
+| A card lifts out of a recognisable screen (registered decomposition) | `flow` step `lift` with a label |
+| A side panel slides in / a pop-up grows from the button / page push | `flow` step `go` with `via` `sheet`, `grow` or `push` |
+| A confirmation lands ("Payment recorded") | `flow` step `toast` |
 
 ## Templates
 
@@ -50,8 +58,8 @@ White page, one blue accent: sentences land word by word and the camera lives on
 1. **Hook** (3-4s): sentence, mode dolly or build: a question in 2 phrases, the key word in *accent*, sparkles on. ("What if your *VAT*" / "filed *itself*?")
 2. **Problem** (3s): sentence, mode select on a three-beat line ("Manual. Late. *Risky.*") or icons row of file icons with a short caption.
 3. **Meet** (2.5-3s): sentence, mode rotate: "Meet your {chip:+ File} *accountant*" with words [bookkeeper, tax team]; transition star into it.
-4. **Product moment 1** (4-6s): screenshot with props.open {x, y, zoom 2.6} on the element that matters, cursor click on it, then 1-2 focus regions with labels; tilt back settling flat; kicker + title above.
-5. **Product moment 2** (4-5s): ui (prompt, toggles or notifications) or a second screenshot with macro; end with close {zoom 1.6} and the next transition through.
+4. **Product moment 1** (6-9s): flow on 1-2 real screens (a screen and its opened state): open wide, click the part that matters, the next state slides or grows in, a figure rolls up, captions swap with each step. Use a screenshot with props.open {x, y, zoom 2.6} and focus labels only when there's a single screen to look at.
+5. **Product moment 2** (5-8s): a second flow (another task, 2-3 steps ending on a toast or a lifted result) or ui (prompt, toggles or notifications); end with close {zoom 1.6} and the next transition through.
 6. **Turn** (2.5-3s): sentence, mode type on theme dark: the shift in one line ("Now it files *itself*.").
 7. **Proof** (3s): stat counting up or chart; one number only, in the accent.
 8. **Payoff** (3s): sentence, mode brackets: setup line, then the payoff in *accent* framed by brackets that squeeze away (squeeze true).
@@ -68,7 +76,7 @@ A workflow end to end: dark open, a document scanned, checks ticking, a payment 
 3. **Action** (3-4s): ui button or prompt (the first click) with open {zoom 2.4} on the button, or sentence mode scroll ("Snap one receipt" / "or a thousand").
 4. **Read** (5-6s): doc: before "It reads", after "every receipt", values [vendor, VAT, total]; uploaded document image if there is one.
 5. **Turn** (2.5s): transition star into a light scene: sentence build "Time for a quick {icon:sparkles} *check*".
-6. **Review** (4-5s): screenshot tilt back with macro on the figure that matters, cursor click, focus label.
+6. **Review** (5-7s): flow on the review screen: the figure that matters rolls up (count), the part behind it lifts out with a label, then a click on the approve or file button.
 7. **Approve** (4-4.5s): ui status: 3 rows (reading, working out, filing) with spinners turning into ticks; heading/right column labels.
 8. **Done** (4.5s): ui success: "File return" → "Filing…" → ring → tick → "Return filed" with a small receipt pill.
 9. **Outro** (3s): sentence build "Save time. *Avoid errors.*" then transition mark into cta with logo and URL.
@@ -84,7 +92,7 @@ Deep navy with glow: letters assemble, glass screens float in depth, a showcase 
 3. **Reveal** (4-5s): hero (browser or laptop) with the main screenshot, tilt right, 2-3 chips floating; transition star.
 4. **Prompt** (3.5s): ui prompt typing a real request ("File my November VAT") with tilt back.
 5. **Show** (4-5s): wall carousel of 3-5 screenshots, each with a one-word label (VAT, PAYE, WHT, CIT).
-6. **Depth** (4-5s): screenshot with open camera on the result, focus labels, tilt back.
+6. **Depth** (5-7s): flow on the result screen: a click opens the detail (sheet or grow), the key figure rolls up, the result lifts out with a label.
 7. **Statement** (3s): sentence, mode brackets with the payoff in accent.
 8. **Close** (3s): cta with logo; transition mark.
 
@@ -151,13 +159,36 @@ Real customers on camera, the product floating over their world, then a clean de
 1. **Person** (3s): media with a customer photo or clip, headline "Ada runs a pharmacy" position bottom; close {zoom 1.4} and transition through.
 2. **Their tool** (4s): split with the same person on one side and a screenshot card beside them (or hero browser), kicker with their name.
 3. **Promise** (3s): sentence, mode type: "I'll show you how in *30 seconds*".
-4. **Demo** (5s): screenshot with macro and focus labels, cursor clicks.
+4. **Demo** (6-8s): flow on phone or desktop screens: 2-3 taps that each change something (a panel opening, a figure rolling up, a confirmation).
 5. **Question** (3s): sentence build on theme blue: "Need PAYE *too*?" then "We've got that.".
 6. **Choice** (3s): ui picker landing on the tax type, result line.
 7. **Close** (3s): cta with logo, "Try free" pill and URL; transition star.
 
 Transitions: through out of footage, push between demo beats, star into the close. Avoid: stock-looking people who aren't Nigerian; more than 2 demo scenes.
 
+
+### Product Walkthrough (`product-walkthrough`)
+
+Real TaxStreem screens come alive: taps press real buttons, totals roll up, panels slide open and confirmations land. Modelled on Modus, Google Vids and ConversBank, with the journey grammar of motion-video-kit and huashu-motion. Best for: showing exactly how a task is done in TaxStreem (getting paid, filing VAT, running payroll, closing the till) on Reels, TikTok, LinkedIn or YouTube. 20-40s, 9:16, look `taxstreem`. Light throughout; the result line on theme blue. Music: calm modern electronic, 100-115 BPM, soft clicks on the taps. Needs: the product screens library (imported in the studio) or 2-6 screenshots of the screens and their states in the journey.
+
+1. **Hook** (2.5-3s): sentence, mode dolly or build: the pain or the promise in one or two short phrases, the key word in *accent*.
+2. **Journey** (7-11s): flow on a screen and its opened state: open wide, tap or click the part that starts the task, the next state slides in (sheet) or grows from the button, the figure that matters rolls up (count), the action button is pressed, a confirmation lands (toast). A caption on each step says what it achieves.
+3. **Result** (2-2.5s): sentence, mode type on theme blue: the outcome in one line ("Paid in *one tap*."); transition push.
+4. **Second journey (optional)** (6-9s): a second flow on another task, 2-3 steps, ending on a lifted result with a label or a toast.
+5. **Close** (3s): cta with the logo, a pill and the URL; transition mark.
+
+Transitions: push between beats, mark into the close; inside a journey the screens change with sheet, grow or push. Avoid: clicks that change nothing; figures that aren't on the screen; captions that describe the cursor; more than two journeys; phone and desktop screens in the same journey.
+
+## Product journeys (flow): rules and numbers
+
+Distilled from three open motion-design skills, then rebuilt for this engine:
+
+- **motion-video-kit** (echris6, MIT, a study of 28 SaaS launch films): every action visibly causes something; one persistent actor carries the viewer across shots; a part lifts out of a recognisable screen ("registered decomposition"); the camera leaves fast and lands slow; no stretch holds still for more than 0.6s except the end card. `node scripts/render.mjs spec.json --frozen` runs that last check.
+- **huashu-motion** (alchaincyf, MIT): wide to place the viewer, in on the action, wide again when the screen changes, then the detail and the result; a part that lifts out starts at exactly its place and size on the screen; feedback is never faked (figures land on the real pixels, typing only goes into real fields, toasts only for real messages).
+- **LottieFiles motion-design skill** (MIT): presses by personality (calm looks dip about 3.5% with no bounce, playful ones about 6% with a small spring), success ticks that draw in after the container lands.
+- Techniques also seen in **video-talkcraft** (written from scratch here, since its licence is noncommercial): one timetable drives the cursor and the screen together so a click and its effect land on the same frame; a cursor drawn large that spends about a second per action (travel 0.6s, press 0.1s, response 0.3s); figures that roll fast then slow over about 1.2s and bump as they land.
+
+Timings in the engine: cursor travel 0.6s before the press; hover lift 2.5%; typing at 17 characters a second after a 0.3s focus; figures roll for 1.25s (ease out quart) and hand over to the real pixels 0.3s after landing; sheets and pop-ups take about 0.6s; lifts and marks settle before the camera leaves for the next click; after the last action the camera keeps pushing in by 5% so the closing hold stays alive.
 
 ## Reference study notes
 

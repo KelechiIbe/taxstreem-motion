@@ -40,6 +40,32 @@ export const CATALOG: TemplateDoc[] = [
     seconds: [4, 8],
   },
   {
+    name: "flow",
+    use: "A user journey across real product screens: the main way to show TaxStreem working. The cursor (a fingertip on phone screens) presses real buttons cut out of the screenshot, text types into real fields, figures on the screen roll up and land on their real value, cards lift out of the page, confirmations slide in, and the next screen arrives as a side sheet, a pop-up growing from the clicked button, a page push or a dissolve. The camera follows each step (wide, in on the action, wide again when the screen changes) and a caption beside or above the frame swaps with each step. Use flow whenever a scene shows someone using the product; use screenshot for a single look at one screen.",
+    props: `screens: 1-4 asset ids of screenshots from the same device, in the order they appear (or {image, url} to set each browser bar); the first shows at the start. frame?: "browser" | "phone" | "none" (auto: phone for tall screens). url?: browser bar text (default app.taxstreem.com). kicker?: short label above the captions. title?: headline shown until the first caption. camera?: false keeps the whole scene wide.
+steps: [{at, do, box?, caption?, ...}] the timetable, at = seconds into the scene, every step a real action on the screen showing then. Boxes are {x, y, w, h} fractions of the screen image.
+  click: box of the button, row, tab or card. at = the press; the cursor travels there in the 0.6s before, the part dips and springs back.
+  type: box of the field, text (1-30 characters). at = the field is clicked; typing starts 0.3s later at about 17 characters a second; the placeholder clears.
+  count: box of the card or row that holds a figure, value (the figure as the screen shows it, as a number), prefix? ("₦"), suffix?, decimals?, from? (default 0). The figure reads from 0 while the screen shows, rolls up in 1.25s from at and lands on the screenshot's own pixels. The renderer finds the biggest figure in the box.
+  lift: box of a card or panel, label? (1-4 words). It rises out of the page while the rest dims, then settles back before the next action (or at until).
+  point: box, label? (1-4 words): a ring round it, the rest dimmed, until the next step.
+  toast: text (2-4 words: a confirmation the product really shows, e.g. "Payment recorded"), sub?, icon?. Slides in at the top of the screen for about 2.5s.
+  go: to (asset id of the next screen; it must be in screens), via: "sheet" (a side panel slides in from the right; box = the panel's area on the new screen) | "grow" (the new screen, or its pop-up at box, grows out of the part clicked just before) | "push" (page navigation) | "fade" | "cut".
+  caption?: 2-6 words saying what the step achieves (*word* for the accent); it replaces the headline just before the step. zoom?: camera zoom for the step (1 stays wide). until?: when a lift, point or toast ends.`,
+    example: {
+      kicker: "Sales",
+      screens: [{ image: "<sales-list-id>", url: "app.taxstreem.com/sell/sales" }, "<invoice-opened-id>"],
+      steps: [
+        { at: 1.3, do: "click", box: { x: 0.206, y: 0.462, w: 0.772, h: 0.055 }, caption: "Open *any* invoice" },
+        { at: 1.65, do: "go", to: "<invoice-opened-id>", via: "sheet", box: { x: 0.55, y: 0.01, w: 0.44, h: 0.98 } },
+        { at: 2.7, do: "count", box: { x: 0.564, y: 0.379, w: 0.411, h: 0.192 }, value: 3096000, prefix: "₦", decimals: 2, caption: "VAT worked out on every line" },
+        { at: 5.6, do: "click", box: { x: 0.564, y: 0.855, w: 0.098, h: 0.036 }, caption: "Get paid in one step" },
+        { at: 6.05, do: "toast", text: "Payment recorded" },
+      ],
+    },
+    seconds: [6, 14],
+  },
+  {
     name: "features",
     use: "2-6 benefits or features as cards with icons, appearing one after another. List on 9:16, grid on 16:9.",
     props: `kicker?, title?, highlight?. items: [{title (2-5 words), body? (one short sentence), icon? (one of ICONS)}].`,

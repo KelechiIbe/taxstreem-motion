@@ -62,6 +62,7 @@ export function checkSpec(input: unknown, ctx: { imageIds: Set<string>; audioIds
       if (Array.isArray(props.focus)) props.focus = props.focus.filter((f: any) => f && typeof f === "object").map((f: any) => ({ ...f, zoom: num(f.zoom), at: num(f.at) ?? 0 }));
       if (Array.isArray(props.cursor)) props.cursor = props.cursor.filter((q: any) => q && typeof q === "object" && num(q.x) !== undefined && num(q.y) !== undefined);
     }
+    if (type === "flow") checkFlow(id, props, duration, checkMedia, errors, notes);
     if (type === "media" || type === "split") checkMedia(id, props.media ?? props.video ?? props.image, "props.media");
     if (type === "kinetic" && props.media) checkMedia(id, props.media, "props.media");
     if ((type === "sentence") && props.media) checkMedia(id, props.media, "props.media");
@@ -141,6 +142,71 @@ export function checkSpec(input: unknown, ctx: { imageIds: Set<string>; audioIds
   const total = scenes.reduce((a, s) => a + s.duration, 0);
   if (total > 180) errors.push(`The video is ${Math.round(total)}s long; keep it under 3 minutes.`);
   return { spec, errors, notes };
+}
+
+const FLOW_STEPS = ["click", "type", "count", "lift", "point", "toast", "go"];
+const FLOW_VIA = ["sheet", "grow", "push", "fade", "cut"];
+
+/** Tidies a flow scene's screens and timetable, and says what Claude must fix. */
+function checkFlow(id: string, props: Record<string, any>, duration: number, checkMedia: (id: string, v: unknown, what: string, required?: boolean) => void, errors: string[], notes: string[]) {
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(+v) ? +v : undefined);
+  const screens = (Array.isArray(props.screens) ? props.screens : props.image ? [props.image] : [])
+    .map((v: any) => (typeof v === "string" ? v : v && typeof v === "object" ? { ...v, image: v.image ?? v.media ?? v.id } : null))
+    .filter(Boolean)
+    .slice(0, 4);
+  props.screens = screens;
+  const ids = screens.map((v: any) => String(typeof v === "string" ? v : v.image));
+  if (!ids.length) errors.push(`Scene "${id}" (flow) needs props.screens with 1-4 screenshot ids.`);
+  ids.forEach((v: string, k: number) => checkMedia(id, v, `screens[${k}]`));
+  const steps = (Array.isArray(props.steps) ? props.steps : []).filter((st: any) => st && typeof st === "object");
+  if (!steps.length) errors.push(`Scene "${id}" (flow) needs props.steps: the actions on the screens, each {at, do, box, caption}.`);
+  const box = (b: any) => {
+    if (!b || typeof b !== "object") return undefined;
+    const x = num(b.x);
+    const y = num(b.y);
+    const w = num(b.w);
+    const h = num(b.h);
+    if (x === undefined || y === undefined || w === undefined || h === undefined) return undefined;
+    return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)), w: Math.min(1, Math.max(0.004, w)), h: Math.min(1, Math.max(0.004, h)) };
+  };
+  let current = ids[0];
+  const cleaned = steps
+    .map((st: any) => ({ ...st, do: String(st.do ?? st.kind ?? st.action ?? ""), at: num(st.at) ?? 0 }))
+    .sort((a: any, b: any) => a.at - b.at)
+    .filter((st: any, k: number) => {
+      const what = `Scene "${id}" (flow) step ${k + 1} (${st.do || "?"})`;
+      if (!FLOW_STEPS.includes(st.do)) {
+        errors.push(`${what}: do must be one of ${FLOW_STEPS.join(", ")}.`);
+        return false;
+      }
+      if (st.at > duration - 0.2) errors.push(`${what} at ${st.at}s doesn't fit the ${duration}s scene; lengthen the scene or move the step.`);
+      if (st.box !== undefined) st.box = box(st.box);
+      if (["click", "type", "count", "lift", "point"].includes(st.do) && !st.box) errors.push(`${what} needs box {x, y, w, h} in fractions of the screen image.`);
+      if (st.do === "type" && !String(st.text ?? "").trim()) errors.push(`${what} needs text to type.`);
+      if (st.do === "toast" && !String(st.text ?? "").trim()) errors.push(`${what} needs text.`);
+      if (st.do === "count" && num(st.value) === undefined) errors.push(`${what} needs value: the figure exactly as the screen shows it.`);
+      if (st.do === "go") {
+        const to = typeof st.to === "number" ? ids[st.to] : String(st.to ?? "");
+        if (!ids.includes(to)) errors.push(`${what}: to must be one of the scene's screens (${ids.join(", ") || "none"}).`);
+        else if (to === current) errors.push(`${what}: that screen is already showing.`);
+        else current = to;
+        if (st.via !== undefined && !FLOW_VIA.includes(String(st.via))) {
+          notes.push(`${what}: unknown via "${st.via}", using fade.`);
+          st.via = "fade";
+        }
+      }
+      if (st.zoom !== undefined) st.zoom = num(st.zoom);
+      if (st.caption !== undefined) st.caption = String(st.caption).slice(0, 80);
+      return true;
+    });
+  props.steps = cleaned;
+  // cause and effect: a click should change something soon after
+  cleaned.forEach((st: any, k: number) => {
+    if (st.do !== "click") return;
+    const next = cleaned[k + 1];
+    if (!next || next.at - st.at > 1.6) notes.push(`Scene "${id}" (flow): the click at ${st.at}s isn't followed by a change (go, count, lift, toast) within 1.6s.`);
+  });
+  if (ids.length > 1 && !cleaned.some((st: any) => st.do === "go")) notes.push(`Scene "${id}" (flow) lists ${ids.length} screens but no go step shows the others.`);
 }
 
 export function emptySpec(format: Format): VideoSpec {

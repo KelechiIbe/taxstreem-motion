@@ -9,3 +9,4 @@
 - Supabase is shared with The Bridge: only touch `motion_*` tables and `media/motion/` storage. Functions act as the signed-in user (no service key), so RLS applies.
 - No StrictMode: the preview canvas is transferred to the worker once.
 - Product screens are image assets with `project_id` null and `meta.library = "screens"`; their element boxes live in the JSON at `meta.labels`. Keep them out of every asset list a video shows unless the video uses them, and never delete their files from a video.
+- Product journeys (`flow`, `src/runtime/flow.ts`) read the screenshot's pixels to place rolling figures, typed text and pressed buttons; keep those reads cached per picture and box so frames stay a pure function of `t`. Check journeys with `scripts/render.mjs --frozen` as well as contact sheets.
