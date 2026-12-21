@@ -1258,6 +1258,44 @@ export function tilted(ctx: Ctx, s: Stage, box: { x: number; y: number; w: numbe
   }
 }
 
+/** A quadrilateral, corners in order: top-left, top-right, bottom-right, bottom-left. */
+export type Quad = [[number, number], [number, number], [number, number], [number, number]];
+
+/** The projective map taking the rectangle (0,0)-(w,h) onto `q` (for screens seen at an angle in a photo). */
+export function homography(w: number, h: number, q: Quad): (x: number, y: number) => [number, number] {
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
+  const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
+  const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+  const den = dx1 * dy2 - dx2 * dy1 || 1e-9;
+  const g = (dx3 * dy2 - dx2 * dy3) / den;
+  const hh = (dx1 * dy3 - dx3 * dy1) / den;
+  const a = x1 - x0 + g * x1, b = x3 - x0 + hh * x3, c = x0;
+  const d = y1 - y0 + g * y1, e = y3 - y0 + hh * y3, f = y0;
+  return (x, y) => {
+    const u = x / w, v = y / h;
+    const z = g * u + hh * v + 1;
+    return [(a * u + b * v + c) / z, (d * u + e * v + f) / z];
+  };
+}
+
+/** Draws the `w`×`h` top-left part of `layer` onto the quadrilateral `q`, a small triangle mesh at a time. */
+export function warpToQuad(ctx: Ctx, layer: OffscreenCanvas, w: number, h: number, q: Quad, n = 10) {
+  const map = homography(w, h, q);
+  const pts: [number, number][][] = [];
+  for (let j = 0; j <= n; j++) {
+    const row: [number, number][] = [];
+    for (let i = 0; i <= n; i++) row.push(map((w * i) / n, (h * j) / n));
+    pts.push(row);
+  }
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const x0 = (w * i) / n, x1 = (w * (i + 1)) / n, y0 = (h * j) / n, y1 = (h * (j + 1)) / n;
+      tri(ctx, layer, [x0, y0], [x1, y0], [x0, y1], pts[j][i], pts[j][i + 1], pts[j + 1][i], [x0, y0, x1 - x0, y1 - y0]);
+      tri(ctx, layer, [x1, y0], [x1, y1], [x0, y1], pts[j][i + 1], pts[j + 1][i + 1], pts[j + 1][i], [x0, y0, x1 - x0, y1 - y0]);
+    }
+  }
+}
+
 function tri(ctx: Ctx, img: OffscreenCanvas, s0: number[], s1: number[], s2: number[], d0: number[], d1: number[], d2: number[], cell: number[]) {
   // grow the destination triangle a little so neighbouring triangles overlap (no hairline seams)
   const gx = (d0[0] + d1[0] + d2[0]) / 3;

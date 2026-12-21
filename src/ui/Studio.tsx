@@ -114,7 +114,11 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   const thumbedVersion = useRef<number>(-1);
   const modeSet = useRef(false);
 
-  renderer.onWarnings = setWarnings;
+  // while pictures and clips are still arriving, "isn't uploaded yet" is only a loading state: say nothing until they're in
+  const partial = useRef(false);
+  renderer.onWarnings = (w) => {
+    if (!partial.current) setWarnings(w);
+  };
 
   // ------------------------------------------------------------ data
   const loadProject = useCallback(async () => {
@@ -161,13 +165,54 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     pickUpJob();
   }, [projectId, loadProject, loadMessages, loadAssets, loadVersions, loadRenders, pickUpJob]);
 
+  // revisions this page didn't follow (made while the tab was in the background, or by Claude through the
+  // connector after a comment) are picked up when the page is looked at again, without a refresh
+  const seen = useRef<{ version: number | null; message: number }>({ version: null, message: 0 });
+  useEffect(() => {
+    if (project) seen.current.version = project.version;
+  }, [project?.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    seen.current.message = messages.length ? Number(messages[messages.length - 1].id) || 0 : 0;
+  }, [messages]);
+  const [fresh, setFresh] = useState<number | null>(null);
+  const catchUp = useCallback(async () => {
+    if (seen.current.version === null) return;
+    const [{ data: p }, { data: m }] = await Promise.all([
+      sb.from("motion_projects").select("version").eq("id", projectId).single(),
+      sb.from("motion_messages").select("id").eq("project_id", projectId).order("id", { ascending: false }).limit(1),
+    ]);
+    const newVersion = p && p.version !== seen.current.version;
+    const newMessage = (Number(m?.[0]?.id) || 0) > seen.current.message;
+    if (!newVersion && !newMessage) return;
+    const latest = await loadProject();
+    await Promise.all([loadMessages(), loadVersions(), loadAssets()]);
+    if (newVersion && latest) {
+      if (modeRef.current !== "video") setFresh(latest.version);
+      pickUpJob();
+    }
+  }, [projectId, loadProject, loadMessages, loadVersions, loadAssets, pickUpJob]);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  useEffect(() => {
+    const onShow = () => document.visibilityState === "visible" && catchUp().catch(() => {});
+    document.addEventListener("visibilitychange", onShow);
+    addEventListener("focus", onShow);
+    return () => {
+      document.removeEventListener("visibilitychange", onShow);
+      removeEventListener("focus", onShow);
+    };
+  }, [catchUp]);
+
   useEffect(() => {
     if (job && job.status !== "done" && job.status !== "error") return;
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") pickUpJob();
+      if (document.visibilityState === "visible") {
+        pickUpJob();
+        catchUp().catch(() => {});
+      }
     }, 12000);
     return () => clearInterval(timer);
-  }, [job?.id, job?.status, pickUpJob]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [job?.id, job?.status, pickUpJob, catchUp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // music made on the server (autopilot) gets its tempo and beats the first time the studio opens it
   useEffect(() => {
@@ -259,26 +304,46 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       const imgs = [...wanted].filter((id) => mediaAsset(id, byId)?.kind === "image" && !renderer.hasImage(id));
       const clips = [...wanted].filter((id) => byId.get(id)?.kind === "video" && !renderer.hasVideo(id));
       const lots = [...wanted].filter((id) => byId.get(id)?.kind === "lottie" && !renderer.hasLottie(id));
+      const opts = () => ({ words: voice?.meta?.words, beats: music?.meta?.beats, t: tRef.current, scale: 0.7 });
+      const key = `${shownVersion}:${format}:${viewing ? "v" : "c"}`;
+      // show the video at once and let pictures, clips and presenter takes fill in as they arrive: waiting for every
+      // download first left the player empty for a long time (and a failed download left it empty for good)
+      const unlisted = !assets.length && wanted.size > 0;
+      partial.current = true;
+      if (imgs.length || clips.length || lots.length || unlisted) {
+        setWarnings([]);
+        const first = await renderer.load(spec, format, opts());
+        if (!live) return;
+        // "partial" keeps the poster and the frame review waiting for the finished picture
+        setLoaded({ ...first, key: `partial:${key}` });
+        if (unlisted) return; // the asset list is still loading: this runs again when it arrives
+        setStage(clips.length ? "Loading clips" : "Loading images");
+      }
+      const failed: string[] = [];
       for (const id of lots) {
         const a = byId.get(id)!;
-        const r = await renderer.sendLottie(id, await (await fetch(await fileUrl(a.path))).text(), tRef.current).catch((e) => ({ ok: false, message: (e as Error).message }));
-        if (!r.ok && live) setErr(`${a.name}: ${r.message}`);
+        const r = await (async () => renderer.sendLottie(id, await (await fetch(await fileUrl(a.path))).text(), tRef.current))().catch((e) => ({ ok: false, message: (e as Error).message }));
+        if (!r.ok) failed.push(`${a.name}: ${r.message}`);
       }
-      if (imgs.length || clips.length) setStage(clips.length ? "Loading clips" : "Loading images");
       if (imgs.length) {
         const out: Record<string, ImageBitmap> = {};
         await Promise.all(imgs.map(async (id) => (out[id] = await bitmapFor(mediaAsset(id, byId)!).catch(() => null as any))));
         Object.keys(out).forEach((k) => !out[k] && delete out[k]);
-        renderer.sendImages(out, tRef.current);
+        if (live) renderer.sendImages(out, tRef.current);
       }
       for (const id of clips) {
-        const r = await renderer.sendVideo(id, await assetBlob(byId.get(id)!), tRef.current);
-        if (!r.ok && live) setErr(`${byId.get(id)?.name}: ${r.message}`);
+        if (!live) return;
+        const a = byId.get(id)!;
+        const r = await (async () => renderer.sendVideo(id, await assetBlob(a), tRef.current))().catch((e) => ({ ok: false, message: (e as Error).message }));
+        if (!r.ok) failed.push(`${a.name}: ${r.message}`);
       }
-      setStage(null);
-      const info = await renderer.load(spec, format, { words: voice?.meta?.words, beats: music?.meta?.beats, t: tRef.current, scale: 0.7 });
       if (!live) return;
-      setLoaded({ ...info, key: `${shownVersion}:${format}:${viewing ? "v" : "c"}` });
+      setStage(null);
+      if (failed.length) setErr(failed.length === 1 ? failed[0] : `${failed.length} media files didn't load: ${failed.join("; ")}`);
+      const info = await renderer.load(spec, format, opts());
+      if (!live) return;
+      partial.current = false;
+      setLoaded({ ...info, key });
       setWarnings(info.warnings);
     })().catch((e) => {
       if (e.message !== "superseded") setErr(e.message);
@@ -721,6 +786,12 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
             </>
           )}
           {mode !== "video" && stage && <div className="banner"><span><span className="spinner" /> {stage}</span></div>}
+          {mode !== "video" && fresh !== null && (
+            <div className="banner">
+              Version {fresh} of the video is ready.
+              <button className="btn small" onClick={() => (setFresh(null), switchMode("video"))}>Watch it</button>
+            </div>
+          )}
         </section>
         <aside className="side">
           <div className="tabs">

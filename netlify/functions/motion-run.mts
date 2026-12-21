@@ -16,6 +16,7 @@ import { ensureKit, makeCustomSfx } from "./_lib/sfxgen";
 import { lottieForRequest } from "./_lib/lottie";
 import { castBlock, loadCast, prepareTalkScenes, takeKey, takeWindow, type CastMember } from "./_lib/cast";
 import { checkSpec } from "../../src/runtime/validate";
+import { applyEdits, hasEdits, type SpecEdits } from "../../src/runtime/specedits";
 import { mediaIds } from "../../src/runtime/audioplan";
 import { LOOK_BY_ID } from "../../src/runtime/looks";
 import { describeScreen, devicesFor, isScreen, resolveFlowTargets, searchScreens, type ScreenLabels } from "../../src/runtime/screens";
@@ -210,16 +211,18 @@ export default async (req: Request) => {
       }
 
       await update({ message: fromScript ? "Building the video from the script" : "Writing the video" });
-      let out = await callTool<{ reply: string; title?: string; spec?: VideoSpec }>({ cred, system: buildSystem, messages, tool: UPDATE_TOOL as any, maxTokens: 24000 });
+      let out = await callTool<{ reply: string; title?: string; spec?: VideoSpec; edits?: SpecEdits }>({ cred, system: buildSystem, messages, tool: UPDATE_TOOL as any, maxTokens: 48000 });
       let usage = out.usage;
       let saved: number | null = null;
       let notes: string[] = [];
-      if (out.input.spec) {
-        const aimed = await aimFlowSteps(db, out.input.spec, assets);
-        const fetched = await resolveMedia(db, out.input.spec, project, target, (m) => update({ message: m }), cred);
-        fetched.problems.push(...prepareTalkScenes(out.input.spec, cast).problems);
+      // the answer is a whole spec, or edits to the current version (only the scenes that change)
+      let draft = draftFrom(out.input, project.spec);
+      if (draft) {
+        const aimed = await aimFlowSteps(db, draft.spec, assets);
+        const fetched = await resolveMedia(db, draft.spec, project, target, (m) => update({ message: m }), cred);
+        fetched.problems.push(...draft.problems, ...prepareTalkScenes(draft.spec, cast).problems);
         if (fetched.added) assets = await loadAssets();
-        let checked = checkSpec(out.input.spec, idsFor(assets));
+        let checked = checkSpec(draft.spec, idsFor(assets));
         const problems = [...fetched.problems, ...checked.errors];
         if (problems.length) {
           await update({ message: "Fixing a few problems in the draft" });
@@ -228,23 +231,25 @@ export default async (req: Request) => {
             system: buildSystem,
             messages: [
               ...messages,
-              { role: "assistant", content: `Draft spec:\n${JSON.stringify(out.input.spec)}` },
+              { role: "assistant", content: `Draft spec:\n${JSON.stringify(draft.spec)}` },
               {
                 role: "user",
-                content: `The renderer rejected that draft:\n- ${problems.join("\n- ")}\n${fetched.added ? `\nThese media were fetched for you and are now assets:\n${describeAssets(assets.filter((a) => fetched.ids.includes(a.id)))}\n` : ""}Call update_video again with the corrected complete spec and the same reply.`,
+                content: `The renderer rejected that draft:\n- ${problems.join("\n- ")}\n${fetched.added ? `\nThese media were fetched for you and are now assets:\n${describeAssets(assets.filter((a) => fetched.ids.includes(a.id)))}\n` : ""}Call update_video again with the same reply and "edits" that fix these problems in the draft above (only the scenes you change, complete).`,
               },
             ],
             tool: UPDATE_TOOL as any,
             maxTokens: 24000,
           });
           usage = { input: usage.input + retry.usage.input, output: usage.output + retry.usage.output };
-          if (retry.input.spec) {
-            out = retry;
-            aimed.splice(0, aimed.length, ...(await aimFlowSteps(db, retry.input.spec, assets)));
-            const again = await resolveMedia(db, retry.input.spec, project, target, (m) => update({ message: m }), cred);
-            again.problems.push(...prepareTalkScenes(retry.input.spec, cast).problems);
+          const redraft = draftFrom(retry.input, draft.spec);
+          if (redraft) {
+            out = { ...retry, input: { ...retry.input, reply: retry.input.reply || out.input.reply, title: retry.input.title ?? out.input.title } };
+            draft = redraft;
+            aimed.splice(0, aimed.length, ...(await aimFlowSteps(db, draft.spec, assets)));
+            const again = await resolveMedia(db, draft.spec, project, target, (m) => update({ message: m }), cred);
+            again.problems.push(...draft.problems, ...prepareTalkScenes(draft.spec, cast).problems);
             if (again.added) assets = await loadAssets();
-            checked = checkSpec(retry.input.spec, idsFor(assets));
+            checked = checkSpec(draft.spec, idsFor(assets));
             checked.errors.push(...again.problems);
           }
           if (checked.errors.length) throw new Error(`Claude's video had problems it couldn't fix: ${checked.errors.join(" ")}`);
@@ -310,7 +315,7 @@ export default async (req: Request) => {
           text: `Spec:\n${JSON.stringify(project.spec)}\n\nRenderer warnings:\n${(r.warnings ?? []).map((w: string) => `- ${w}`).join("\n") || "(none)"}\n\nAssets:\n${describeAssets(assets.filter((a) => (!isScreen(a.meta) || inSpecIds(project).has(a.id)) && a.meta?.library !== "sfx" && a.meta?.library !== "cast"))}${project.script?.approvedAt ? `\n\nApproved script:\n${JSON.stringify(project.script)}` : ""}`,
         },
       ];
-      const out = await callTool<{ inspected: string[]; issues: any[]; verdict: string; summary: string; spec?: VideoSpec }>({
+      const out = await callTool<{ inspected: string[]; issues: any[]; verdict: string; summary: string; spec?: VideoSpec; edits?: SpecEdits }>({
         cred,
         system: reviewSystem,
         messages: [{ role: "user", content }],
@@ -318,9 +323,10 @@ export default async (req: Request) => {
         maxTokens: 24000,
       });
       let saved: number | null = null;
-      if (out.input.spec && out.input.verdict !== "ready") {
-        await aimFlowSteps(db, out.input.spec, assets);
-        const checked = checkSpec(out.input.spec, idsFor(assets));
+      const fix = out.input.verdict !== "ready" ? draftFrom(out.input, project.spec) : null;
+      if (fix && !fix.problems.length) {
+        await aimFlowSteps(db, fix.spec, assets);
+        const checked = checkSpec(fix.spec, idsFor(assets));
         if (!checked.errors.length) saved = await saveVersion(db, project, checked.spec, "review", "Frame review fixes");
       }
       await db.from("motion_messages").insert({
@@ -904,4 +910,12 @@ function toMessages(history: { role: string; content: string; data: any }[], con
   const latest = last && last.role === "user" ? (out.pop()!.content as string) : "Continue.";
   out.push({ role: "user", content: [...images, { type: "text", text: `${context}\n\n---\nThe team's latest message:\n${latest}` }] });
   return out;
+}
+
+/** Claude's answer as a draft video: its complete spec, or its edits applied to the current version. */
+function draftFrom(input: { spec?: VideoSpec; edits?: SpecEdits }, base: VideoSpec | null | undefined): { spec: VideoSpec; problems: string[] } | null {
+  if (input.spec && typeof input.spec === "object" && Array.isArray(input.spec.scenes)) return { spec: input.spec, problems: [] };
+  if (!hasEdits(input.edits)) return null;
+  if (!base?.scenes?.length) return { spec: { ...(input.spec ?? {}), scenes: [] } as VideoSpec, problems: ["There is no video yet to edit: send the complete spec."] };
+  return applyEdits(base, input.edits);
 }

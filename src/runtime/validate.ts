@@ -104,6 +104,19 @@ export function checkSpec(input: unknown, ctx: { imageIds: Set<string>; audioIds
       if (props.screen) checkMedia(id, props.screen, "props.screen", false);
       for (const k of ["take", "still"] as const) if (props[k] && !ctx.imageIds.has(props[k]) && !ctx.videoIds?.has(props[k])) delete props[k];
     }
+    if (type === "prop") {
+      const kinds = ["receipt", "invoice", "statement", "sheet", "chat", "alert"];
+      if (!kinds.includes(String(props.kind))) {
+        notes.push(`Scene "${id}": prop kind "${props.kind}" isn't one of ${kinds.join(", ")}; using receipt.`);
+        props.kind = "receipt";
+      }
+      if (props.photo) checkMedia(id, props.photo, "props.photo", false);
+      if (props.screenshot) checkMedia(id, props.screenshot, "props.screenshot", false);
+      if (props.screen !== undefined && !(Array.isArray(props.screen) && props.screen.length === 4 && props.screen.every((q: any) => Array.isArray(q) && q.length === 2 && q.every((v: any) => typeof v === "number" && v >= -0.1 && v <= 1.1)))) {
+        notes.push(`Scene "${id}": props.screen must be four [x, y] corners in fractions of the photo; the screen will be found automatically.`);
+        delete props.screen;
+      }
+    }
     if (type === "obituary") {
       if (!String(props.name ?? "").trim()) errors.push(`Scene "${id}" (obituary) needs props.name: the habit being buried, e.g. "The Paper Ledger".`);
       if (props.media) checkMedia(id, props.media, "props.media", false);

@@ -94,6 +94,15 @@ A script scene (or a message like "Rework scene 3 only") can carry the team's ow
 - Pick the template and props that produce the movement they describe (tilt, motion, frame, cursor, focus, collage, split, kinetic, transitions). If no template prop can do it, use the custom template for that scene and animate the picture with api.drawMedia(id, x, y, w, h, {zoom, focusX, focusY, radius}) driven by lib.spring/tween. If something they asked for still isn't possible, do the closest and say what differs in your reply.
 - When asked to rework one scene, change only that scene (keep its id) and leave every other scene identical.`;
 
+const REALISM = `# Show the real thing (studio default, unless the team asks otherwise)
+Viewers believe what looks real, so every object, app and document in a video looks like the actual thing.
+- Receipts, invoices, bank statements, spreadsheets, chats and bank alerts use the prop template, which draws the real object: a creased till receipt on a desk, an A4 invoice, a statement with pen ticks, a spreadsheet window with cells filling down, a chat arriving on a phone, a credit alert on a lock screen. Never show them as an icon, a flat card, a text list or an AI picture. Icons are for labels and lists only.
+- An app people know (WhatsApp, Excel, a banking app, email) is shown with a real screenshot of that app when the team has one (prop screenshot), on the screen of a real photo of a phone or laptop (prop photo). Without one, the prop's own chat, sheet or alert stands in on that photo. Never draw an app's logo or copy its exact design yourself.
+- A phone or laptop being used is a real photo or clip: the team's own, or stock ("envato:photo:hand holding phone blank screen", "envato:photo:laptop on desk blank screen", Pexels when it is on), with the prop or screenshot placed on its screen. Prefer photos where the screen faces the camera; when fingers cover the bottom of a phone's screen, set the chat's align to "top".
+- Paper behaves like paper: it lands on a desk with a slight tilt, pen ticks go on line by line, a stamp lands with weight.
+- Names, banks, companies and amounts on documents are made up but believable: Nigerian business names, naira with kobo, VAT at 7.5%, plausible dates. Never a real bank, a real customer or a real person's details.
+- People are real people from licensed stock or the team's own footage. AI pictures and clips only for shots with no readable text and no product in them.`;
+
 const SCREENS = `# Screenshots, recordings and the camera
 - You can see uploaded screenshots (and a poster frame of each clip). Focus and cursor coordinates are fractions of the image (0..1) from its top-left corner. Box the exact UI element you mean (a card, a button, a table row, a chart), with a little padding.
 - 1–3 camera moves per screenshot scene, the first at ~1.2–1.6s (after the frame lands), then 1.5–2.2s apart. Callout labels are 1–3 words. Put the cursor where a user would click, clicking ~0.6s after the camera arrives.
@@ -149,6 +158,8 @@ ${MOTION}
 
 ${MEDIA}
 
+${REALISM}
+
 ${SCREENS}
 
 ${SOUND}
@@ -170,7 +181,11 @@ ${SCENE_FX}
 ${ICON_NAMES.join(", ")}
 
 # Output
-Call update_video exactly once. Put the complete spec in "spec" whenever you create or change the video (omit it only when you are answering a question and nothing changes), and your short reply in "reply".`;
+Call update_video exactly once, with your short reply in "reply".
+- A change to a video that already exists goes in "edits": the complete new version of each scene you change or add (matched by id), the ids you remove, the new order if scenes move, and any top-level fields you replace in "set". Leave every other scene out; the studio keeps it exactly as it is.
+- The complete spec goes in "spec" only for a new video, a build from an approved script, or a change that rewrites most scenes. Never send both.
+- Omit both only when you are answering a question and nothing changes.
+- Your answer has a size limit, and a cut-off answer saves nothing. Keep custom scene code short: use the built-in templates and props (phone chat, receipt, invoice, spreadsheet, bank alert and the rest) instead of drawing them yourself.`;
 
 export const SCRIPT_SYSTEM = `You are the scriptwriter and director inside TaxStreem Motion, TaxStreem's in-house video studio. ${COMPANY}
 
@@ -207,6 +222,8 @@ ${MOTION}
 
 ${MEDIA}
 
+${REALISM}
+
 ${SAMPLES}
 
 # Templates the video can use
@@ -227,7 +244,7 @@ Check, in this order:
 
 Fix only real problems, by editing the spec: shorten text, lengthen a scene, move or resize a focus box, change a theme for contrast, change a media focus point, swap a template that isn't working. Keep everything else identical (ids, timings, props) and don't redesign a video that works. If nothing needs fixing, return no spec.
 
-Call review_result exactly once with: "inspected" (the timestamps you checked), "issues" (each with scene, time, problem and the fix you applied, or "for a human" if it needs the team), "verdict" ("ready" if it can ship, "fixed" if you corrected it, "needs_human" if something needs the team's judgement), a one- or two-sentence plain "summary" for the team, and "spec" only if you changed it.`;
+Call review_result exactly once with: "inspected" (the timestamps you checked), "issues" (each with scene, time, problem and the fix you applied, or "for a human" if it needs the team), "verdict" ("ready" if it can ship, "fixed" if you corrected it, "needs_human" if something needs the team's judgement), a one- or two-sentence plain "summary" for the team, and your corrections, if any, in "edits" (only the scenes you changed, complete, matched by id). Send the whole "spec" only if most scenes change.`;
 
 export const PLAN_SYSTEM = `You are the producer inside TaxStreem Motion, TaxStreem's in-house video studio. ${COMPANY}
 
@@ -240,7 +257,7 @@ The team (or their assistant) gives you a brief: what kind of video, for whom, a
 - Hook: the first 2 seconds, in the audience's own words, about a pain or trigger they feel now.
 - Claims: list every product claim the video makes, each one Live in the claims list. Gated, Partial, Coming and Never items stay out (Coming only as "coming in <month> <year>" when the brief is about it).
 - Story: beats with seconds that add up to the length. For each beat: what is said (voiceover or on-screen words), what is shown, and the moves. Product beats are flows on library screens: name the screens by library key (product/device/slug, a state with --state, a full page with #full) on the device that suits the format (iphone or android for 9:16, desktop for 16:9), and the steps (assemble, click, count, scroll, go...) in plain words.
-- Media: everything the video needs that isn't a library screen: photos and clips (say what they show, the mood, the orientation), music and sound effects. For each, the source: "pexels" (free stock the studio fetches by itself, best for generic people, places and objects), "envato" (licensed stock picked by the team's assistant through Envato, best for premium footage, music and specific shots), "elevenlabs" (music or sound effects generated to length), "library" or "team" (the team must supply it, e.g. a recording of a real filing). Give a search query of 2-6 words for stock.
+- Media: everything the video needs that isn't a library screen: photos and clips (say what they show, the mood, the orientation), music and sound effects. For each, the source: "pexels" (free stock the studio fetches by itself, best for generic people, places and objects), "envato" (licensed stock picked by the team's assistant through Envato, best for premium footage, music and specific shots), "elevenlabs" (music or sound effects generated to length), "library" or "team" (the team must supply it, e.g. a recording of a real filing). Give a search query of 2-6 words for stock. Show the real thing: receipts, invoices, statements, spreadsheets, chats and bank alerts are the studio's real-looking props (never icons or AI pictures); a phone or laptop in use needs a real photo with its screen facing the camera (stock, e.g. "hand holding phone blank screen"); an app people know (WhatsApp, Excel, a bank app) needs a real screenshot from the team (source "team"), or the prop stands in.
 - Voice and music: whether there is a voiceover and how it sounds (a calm, warm Nigerian voice unless the brief says otherwise; when the brief or the team names a voice, put its name or id in voice.name, and keep it on every revision unless they change it), the music's mood, tempo and source, and whether the video gets sound design (on for demos, walkthroughs, features, launches and campaign videos).
 - Checks: run the campaign's checks and the truth rules on your own plan: every claim live; real deadlines only; no invented numbers, customers or quotes; demo figures never presented as facts; no revenue-service endorsement or logos; accountants never cast as replaced; no person mocked; the Transparency Test. Mark each ok or not, with a note.
 - Needs: what a person must do or confirm before publishing (Kelechi signs off a statement of law; a real recording or consent; a screen the library lacks). Empty if nothing.
@@ -336,6 +353,23 @@ export const PLAN_TOOL = {
   },
 };
 
+const EDITS_SCHEMA = {
+  type: "object",
+  description:
+    "Only what changes in the current video, instead of the whole spec. Scenes are matched by id. Use this for every change to an existing video unless most scenes change.",
+  properties: {
+    scenes: {
+      type: "array",
+      items: { type: "object" },
+      description:
+        'Each changed or new scene, complete (id, type, duration, props, transition and the rest, as in the spec). A scene with an existing id replaces that scene where it stands. A new id is placed after the scene named in "after" ("" puts it first; leave "after" out to add it at the end).',
+    },
+    remove: { type: "array", items: { type: "string" }, description: "Ids of scenes to delete." },
+    order: { type: "array", items: { type: "string" }, description: "Every scene id in the new order. Only when scenes move." },
+    set: { type: "object", description: "Top-level spec fields to replace whole (audio, captions, look, palette, overlays, format, title). null deletes a field. Leave out what stays." },
+  },
+};
+
 export const UPDATE_TOOL = {
   name: "update_video",
   description: "Save the new or edited video spec and reply to the team.",
@@ -344,7 +378,8 @@ export const UPDATE_TOOL = {
     properties: {
       reply: { type: "string", description: "1-3 short plain sentences for the team." },
       title: { type: "string", description: "Short working title for the video." },
-      spec: { type: "object", description: "The complete VideoSpec. Omit only if nothing changed." },
+      spec: { type: "object", description: "The complete VideoSpec: for a new video, a build from a script, or when most scenes change. Otherwise send edits." },
+      edits: EDITS_SCHEMA,
     },
     required: ["reply"],
   },
@@ -416,7 +451,8 @@ export const REVIEW_TOOL = {
       },
       verdict: { type: "string", enum: ["ready", "fixed", "needs_human"] },
       summary: { type: "string" },
-      spec: { type: "object" },
+      spec: { type: "object", description: "The complete corrected spec, only if most scenes change." },
+      edits: EDITS_SCHEMA,
     },
     required: ["inspected", "issues", "verdict", "summary"],
   },
