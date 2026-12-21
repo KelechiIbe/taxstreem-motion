@@ -137,19 +137,35 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     api<Record<string, { set: boolean }>>("motion-keys").then((k) => setPexelsOn(!!k.pexels?.set), () => {});
   }, []);
 
+  // a job that is running for this video: one left running when the page was closed, or one the team's
+  // Claude assistant started through the connector while the page is open
+  const pickUpJob = useCallback(
+    () =>
+      sb
+        .from("motion_jobs")
+        .select("*")
+        .eq("project_id", projectId)
+        .in("status", ["queued", "running"])
+        .in("kind", ["generate", "review", "script", "plan", "produce", "fetch"])
+        .gte("created_at", new Date(Date.now() - 16 * 60_000).toISOString())
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .then((r) => r.data?.[0] && setJob(r.data[0] as JobRow)),
+    [projectId],
+  );
+
   useEffect(() => {
     Promise.all([loadProject(), loadMessages(), loadAssets(), loadVersions(), loadRenders()]).catch((e) => setErr(e.message));
-    // pick up a Claude job that was running when the page was closed
-    sb.from("motion_jobs")
-      .select("*")
-      .eq("project_id", projectId)
-      .in("status", ["queued", "running"])
-      .in("kind", ["generate", "review", "script", "plan", "produce"])
-      .gte("created_at", new Date(Date.now() - 16 * 60_000).toISOString())
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .then((r) => r.data?.[0] && setJob(r.data[0] as JobRow));
-  }, [projectId, loadProject, loadMessages, loadAssets, loadVersions, loadRenders]);
+    pickUpJob();
+  }, [projectId, loadProject, loadMessages, loadAssets, loadVersions, loadRenders, pickUpJob]);
+
+  useEffect(() => {
+    if (job && job.status !== "done" && job.status !== "error") return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") pickUpJob();
+    }, 12000);
+    return () => clearInterval(timer);
+  }, [job?.id, job?.status, pickUpJob]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // music made on the server (autopilot) gets its tempo and beats the first time the studio opens it
   useEffect(() => {
@@ -883,6 +899,11 @@ function AssetsPanel(p: {
             {a.kind === "document" && urls[a.id] && <a className="small" href={urls[a.id]} target="_blank" rel="noreferrer">Open file</a>}
             {a.meta?.pageUrl && (a.meta?.source === "pexels" || a.meta?.source === "envato") && (
               <a className="small muted" href={a.meta.pageUrl} target="_blank" rel="noreferrer">{a.meta.source === "envato" ? "Envato" : "Pexels"} · {a.meta.credit}</a>
+            )}
+            {a.meta?.licence?.certificate && (
+              <button className="link small" onClick={() => fileUrl(a.meta.licence.certificate).then((u) => window.open(u, "_blank", "noopener"))} title={`Licensed for ${a.meta.licence.licensedFor || "this video"}`}>
+                Licence certificate
+              </button>
             )}
             <div className="row">
               <button className="link small" onClick={() => p.onUse(a.id)}>Mention in chat</button>

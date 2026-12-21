@@ -11,6 +11,11 @@
   directory = "netlify/functions"
   node_bundler = "esbuild"
 
+# motion-ingest converts licensed media with a static ffmpeg build (GPL, run as a separate program)
+[functions.motion-ingest]
+  external_node_modules = ["ffmpeg-static"]
+  included_files = ["node_modules/ffmpeg-static/**"]
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

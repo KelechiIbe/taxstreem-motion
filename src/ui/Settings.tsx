@@ -37,6 +37,7 @@ export function Settings({ me }: { me: Me }) {
           ))}
         </section>
         <Knowledge admin={me.role === "admin"} />
+        <Connector />
         <section className="panel stack" style={{ marginTop: 16 }}>
           <h2 style={{ margin: 0 }}>How it works</h2>
           <p className="small" style={{ margin: 0 }}>
@@ -200,6 +201,36 @@ function Knowledge({ admin }: { admin: boolean }) {
         </div>
       ))}
       {msg && <div className="small">{msg}</div>}
+    </section>
+  );
+}
+
+/** How to connect the team's own Claude (Claude Duet, claude.ai, Claude Code) to the studio. */
+function Connector() {
+  const url = `${window.location.origin}/mcp`;
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    await navigator.clipboard.writeText(url).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+  return (
+    <section className="panel stack" style={{ marginTop: 16 }}>
+      <h2 style={{ margin: 0 }}>Connect your Claude</h2>
+      <p className="small" style={{ margin: 0 }}>
+        Your Claude assistant (Claude Duet, claude.ai or Claude Code) can run the studio for you: plan a video from a brief, show you the plan, start production when you approve it, and fetch and license the Envato media the video needs.
+      </p>
+      <div className="row gap" style={{ alignItems: "center" }}>
+        <code className="small" style={{ padding: "6px 10px", background: "var(--surface-1)", borderRadius: 8, overflowWrap: "anywhere" }}>{url}</code>
+        <button className="btn small" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+      </div>
+      <ol className="small" style={{ margin: 0, paddingLeft: 18 }}>
+        <li>In Claude, open Settings, then Connectors, and add a custom connector named TaxStreem Motion with the address above.</li>
+        <li>Press Connect and sign in with your studio email and password. Claude then works as you, with your role.</li>
+        <li>Add Envato's own connector from Claude's connector directory and sign in to Envato, so Claude can license and download Elements items to the right project.</li>
+        <li>Ask Claude for a video, e.g. "Plan a 30-second walkthrough for Lagos pharmacies on filing VAT".</li>
+      </ol>
+      <p className="small muted" style={{ margin: 0 }}>The connector can't delete videos or change these settings. Disconnect it from Claude's connector settings at any time.</p>
     </section>
   );
 }

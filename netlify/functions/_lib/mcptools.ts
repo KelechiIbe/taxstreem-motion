@@ -1,0 +1,430 @@
+// The tools the team's Claude assistant (Claude Duet, claude.ai, Claude Code) gets through the TaxStreem
+// Motion connector. Every tool acts as the team member who connected, through the same row-level security
+// as the studio; long work runs as the studio's own background jobs.
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import type { Caller } from "./db";
+import { AUDIENCES, AUDIENCE_BY_ID, PLATFORMS, PRODUCTS, VIDEO_TYPES, VIDEO_TYPE_BY_ID, typeMenu, type Brief, type Plan, type VideoTypeId } from "../../../src/runtime/videotypes";
+import { BLUEPRINTS, BLUEPRINT_BY_ID, blueprintMenu } from "../../../src/runtime/blueprints";
+import { LOOKS } from "../../../src/runtime/looks";
+import type { Format } from "../../../src/runtime/types";
+
+export const INSTRUCTIONS = `TaxStreem Motion is TaxStreem's video studio. It plans, scripts and builds marketing videos (product demos, walkthroughs, feature spotlights, explainers, launches, the Manual Has Expired campaign formats, brand films, developer demos) from real TaxStreem product screens, with voiceover and music.
+
+How to make a video for the team:
+1. plan_video with the kind of video, the audience, the product, the platform and a short brief in the team member's words. Planning takes about a minute: call get_video until the plan is ready.
+2. Show the person the plan from get_video (angle, story beat by beat, claims, voice, music, media, length) and ask for changes. revise_plan applies them.
+3. When the person approves, call approve_plan. Never approve on their behalf without a clear yes. With then "produce" the studio writes the script, records the voiceover, composes music and builds the video on its own (two to four minutes); with "script" it stops after the script for the person to read (approve_script then builds).
+4. While it builds, handle media_needs: for each Envato item, use the Envato connector to search, then license and download it to an Envato project named after the video (the studio's suggested project name), and pass the download link and the licence certificate link to add_media straight away (the links expire). Pexels stock and ElevenLabs sound are already automatic.
+5. When every item is added, build_video rebuilds with them. get_video gives the link to watch; export to MP4 happens in the studio (Export button).
+
+Rules: TaxStreem claims come from the studio's knowledge base; don't add claims, figures or customer names the plan doesn't have. Never license or download from Envato without the person's go-ahead for that video. Deleting videos and changing Settings stay in the studio.`;
+
+const KINDS = VIDEO_TYPES.map((t) => t.id) as [VideoTypeId, ...VideoTypeId[]];
+const AUD = AUDIENCES.map((a) => a.id) as [string, ...string[]];
+const PROD = PRODUCTS.map((p) => p.id) as [string, ...string[]];
+const FORMATS = ["9:16", "1:1", "16:9"] as const;
+const TEMPLATES = BLUEPRINTS.map((b) => b.id) as [string, ...string[]];
+
+type Ctx = { me: Caller; origin: string };
+type Out = { content: { type: "text"; text: string }[]; isError?: boolean };
+
+const text = (s: string): Out => ({ content: [{ type: "text", text: s }] });
+const fail = (s: string): Out => ({ content: [{ type: "text", text: s }], isError: true });
+const link = (ctx: Ctx, id: string) => `${ctx.origin}/#/p/${id}`;
+
+/** Wraps a handler: logs the call and turns thrown errors into readable tool errors. */
+function run<A>(name: string, ctx: Ctx, fn: (a: A) => Promise<Out>) {
+  return async (a: A): Promise<Out> => {
+    console.info("mcp tool", name, ctx.me.email);
+    try {
+      return await fn(a);
+    } catch (e) {
+      console.error("mcp tool failed", name, e);
+      return fail((e as Error).message || "Something went wrong.");
+    }
+  };
+}
+
+/** Starts a studio job through motion-start, exactly as the studio's own buttons do. */
+async function start(ctx: Ctx, body: Record<string, unknown>): Promise<{ jobId: string }> {
+  const res = await fetch(`${ctx.origin}/.netlify/functions/motion-start`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${ctx.me.token}` },
+    body: JSON.stringify({ ...body, via: "Claude" }),
+  });
+  const out: any = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(out.error || `The studio couldn't start that (${res.status}).`);
+  return out;
+}
+
+async function project(ctx: Ctx, id: string) {
+  const { data, error } = await ctx.me.db.from("motion_projects").select("*").eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error(`No video with id ${id}. list_videos shows the recent ones.`);
+  return data as any;
+}
+
+// ---------------------------------------------------------------- what the assistant reads back
+
+function planText(p: Plan): string {
+  const aud = AUDIENCE_BY_ID.get(p.audience)?.label ?? p.audience;
+  const lines = [
+    `PLAN "${p.title}" (revision ${p.revision ?? 1}${p.approvedAt ? `, approved by ${p.approvedBy ?? "the team"}` : ", waiting for approval"})`,
+    `${VIDEO_TYPE_BY_ID.get(p.type)?.label ?? p.type} for ${aud}; product ${p.product}; ${p.platform ?? ""} ${p.format}, ${p.seconds}s; template ${BLUEPRINT_BY_ID.get(p.blueprint)?.name ?? p.blueprint}, look ${p.look}.`,
+    p.why ? `Why: ${p.why}` : "",
+    `Message: ${p.message}`,
+    `Hook: ${p.hook}`,
+    `Call to action: ${p.cta}`,
+    p.objection ? `Objection it answers: ${p.objection}` : "",
+    "Story:",
+    ...(p.beats ?? []).map((b, i) => `  ${i + 1}. ${b.label} (${b.seconds}s): says ${b.says} | shows ${b.shows}${b.screens?.length ? ` | screens ${b.screens.join(", ")}` : ""}`),
+    `Claims: ${(p.claims ?? []).map((c) => `${c.claim} [${c.status}]`).join("; ") || "none"}`,
+    `Voice: ${p.voice?.use ? p.voice.direction || "yes" : "none"}. Music: ${p.music?.source ?? "none"}${p.music?.brief ? `, ${p.music.brief}` : ""}${p.music?.bpm ? `, ${p.music.bpm} BPM` : ""}.`,
+    `Media: ${(p.media ?? []).map((m) => `${m.kind} from ${m.source}: ${m.brief}${m.query ? ` (search "${m.query}")` : ""}`).join("; ") || "none beyond the screens"}`,
+    p.checks?.length ? `Checks: ${p.checks.map((c) => `${c.ok ? "ok" : "CHECK"} ${c.check}${c.note ? ` (${c.note})` : ""}`).join("; ")}` : "",
+    p.needs?.length ? `Needs: ${p.needs.join("; ")}` : "",
+  ];
+  return lines.filter(Boolean).join("\n");
+}
+
+interface Need {
+  id: string;
+  kind: "video" | "photo" | "music" | "sfx";
+  words: string;
+  for: string;
+}
+
+const KIND_OF = (s: string): Need["kind"] => (/^(video|clip)$/i.test(s) ? "video" : /^(photo|image)$/i.test(s) ? "photo" : /^(sfx|sound)$/i.test(s) ? "sfx" : /^music$/i.test(s) ? "music" : "video");
+
+/** Envato items the video still needs: the script's envato: requests, or the plan's Envato media before there is a script. */
+async function needsFor(ctx: Ctx, p: any): Promise<Need[]> {
+  const { data: assets } = await ctx.me.db.from("motion_assets").select("meta").eq("project_id", p.id);
+  const filled = new Set((assets ?? []).map((a: any) => a.meta?.fills).filter(Boolean));
+  const out: Need[] = [];
+  if (p.script?.scenes?.length) {
+    for (const sc of p.script.scenes) {
+      for (const m of sc.media ?? []) {
+        const hit = String(m).match(/^envato:(?:(video|clip|photo|image|music|sfx|sound):)?(.*)$/i);
+        if (hit && !filled.has(m)) out.push({ id: m, kind: KIND_OF(hit[1] ?? ""), words: hit[2].trim(), for: `scene ${sc.id}: ${String(sc.onScreen || sc.visual || "").slice(0, 80)}` });
+      }
+    }
+    return out;
+  }
+  for (const m of (p.plan?.media ?? []) as Plan["media"]) {
+    if (m.source !== "envato") continue;
+    const id = `envato:${m.kind}:${m.query || m.brief}`;
+    if (!filled.has(id)) out.push({ id, kind: m.kind, words: m.query || m.brief, for: m.for || m.brief });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- the tools
+
+export function registerTools(server: McpServer, ctx: Ctx) {
+  const db = ctx.me.db;
+
+  server.registerTool(
+    "studio_guide",
+    {
+      title: "How the studio works",
+      description: "What TaxStreem Motion can make and the choices a video brief takes: kinds of video, audiences, products, platforms, formats, templates and looks. Read this before the first plan_video.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    run("studio_guide", ctx, async () =>
+      text(
+        [
+          INSTRUCTIONS,
+          `\nKINDS OF VIDEO (kind):\n${typeMenu()}`,
+          `\nAUDIENCES (audience):\n${AUDIENCES.map((a) => `- ${a.id}: ${a.label} (product ${a.product})`).join("\n")}`,
+          `\nPRODUCTS (product):\n${PRODUCTS.map((p) => `- ${p.id}: ${p.label}${p.screens ? "" : " (no product screens yet: the plan uses type, photos and stock for it)"}`).join("\n")}`,
+          `\nPLATFORMS: ${PLATFORMS.join(", ")}. FORMATS: 9:16 (Reels, TikTok, status), 1:1 (feeds), 16:9 (LinkedIn, YouTube, website).`,
+          `\nTEMPLATES (template, optional: each kind has a default):\n${blueprintMenu()}`,
+          `\nLOOKS: ${LOOKS.map((l) => `${l.id} (${l.name})`).join(", ")}. TaxStreem Calm is the default.`,
+        ].join("\n"),
+      ),
+    ),
+  );
+
+  server.registerTool(
+    "list_videos",
+    {
+      title: "Recent videos",
+      description: "The studio's most recent videos with their stage (plan, script, video), whether the plan is approved, the latest version and a link.",
+      inputSchema: { limit: z.number().int().min(1).max(40).optional().describe("How many, newest first (default 12).") },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    run("list_videos", ctx, async ({ limit }: { limit?: number }) => {
+      const { data, error } = await db.from("motion_projects").select("id, title, stage, format, version, plan, updated_at").or("archived.is.null,archived.eq.false").order("updated_at", { ascending: false }).limit(limit ?? 12);
+      if (error) throw new Error(error.message);
+      if (!data?.length) return text("No videos yet. plan_video starts one.");
+      return text(
+        data
+          .map((p: any) => `- ${p.title} (id ${p.id}): ${p.stage}${p.plan ? (p.plan.approvedAt ? ", plan approved" : ", plan waiting for approval") : ""}${p.version ? `, version ${p.version}` : ""}, ${p.format}, updated ${String(p.updated_at).slice(0, 16).replace("T", " ")} · ${link(ctx, p.id)}`)
+          .join("\n"),
+      );
+    }),
+  );
+
+  server.registerTool(
+    "find_screens",
+    {
+      title: "Find product screens",
+      description: "Searches the library of real TaxStreem product screens (Business, Partner Portal, sign-in) by words, product and device. Useful to suggest what a video can show; the planner picks screens on its own too.",
+      inputSchema: {
+        query: z.string().min(2).describe("Plain words, e.g. 'vat return', 'invoice', 'bank statement upload', 'payroll'."),
+        product: z.enum(["business", "partner", "account"]).optional(),
+        device: z.enum(["desktop", "iphone", "android", "tablet"]).optional().describe("iphone or android for 9:16, desktop for 16:9."),
+        limit: z.number().int().min(1).max(30).optional(),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    run("find_screens", ctx, async ({ query, product, device, limit }: { query: string; product?: string; device?: string; limit?: number }) => {
+      const { data, error } = await db.from("motion_assets").select("name, meta").is("project_id", null).eq("meta->>library", "screens");
+      if (error) throw new Error(error.message);
+      const words = query.toLowerCase().split(/[^a-z0-9₦]+/).filter((w) => w.length > 1);
+      const scored = (data ?? [])
+        .filter((a: any) => (!product || a.meta.productKey === product || String(a.meta.key).startsWith(`${product}/`)) && (!device || a.meta.device === device))
+        .map((a: any) => {
+          const hay = `${a.meta.key} ${a.name} ${a.meta.caption} ${(a.meta.tags ?? []).join(" ")} ${a.meta.module} ${a.meta.screen} ${a.meta.state ?? ""}`.toLowerCase();
+          return { a, s: words.reduce((n, w) => n + (hay.includes(w) ? (String(a.meta.key).includes(w) ? 3 : 1) : 0), 0) };
+        })
+        .filter((x) => x.s > 0)
+        .sort((x, y) => y.s - x.s)
+        .slice(0, limit ?? 12);
+      if (!scored.length) return text("No screens match. Try other words, or leave out product and device.");
+      return text(scored.map(({ a }) => `- ${a.meta.key}${a.meta.full ? " (also a full scrolling page: add #full)" : ""}: ${a.meta.caption}`).join("\n"));
+    }),
+  );
+
+  server.registerTool(
+    "plan_video",
+    {
+      title: "Plan a new video",
+      description: "Starts a new video from a brief: the studio's Claude writes a production plan (angle, story, screens, claims, voice, music, media, length, template) from the brief and TaxStreem's knowledge base. Returns the video id; the plan is ready in about a minute (get_video). Nothing is produced until the plan is approved.",
+      inputSchema: {
+        kind: z.enum(KINDS).describe("What is being made; studio_guide lists them."),
+        brief: z.string().min(10).describe("What the video should say or show, in the team member's words: the point, anything it must include or avoid, the occasion."),
+        audience: z.enum(AUD).optional().describe("Who it's for (one of the ICP audiences, or everyone for the campaign)."),
+        product: z.enum(PROD).optional().describe("Which product it shows; defaults to the audience's product."),
+        platform: z.string().optional().describe("Where it runs, e.g. 'Instagram and TikTok', 'LinkedIn'."),
+        format: z.enum(FORMATS).optional().describe("Defaults to the kind's format."),
+        template: z.enum(TEMPLATES).optional().describe("A video template; each kind has a default."),
+        title: z.string().max(120).optional(),
+        autopilot: z.boolean().optional().describe("Produce on its own once the plan is approved (default true)."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    run("plan_video", ctx, async (a: { kind: VideoTypeId; brief: string; audience?: string; product?: string; platform?: string; format?: Format; template?: string; title?: string; autopilot?: boolean }) => {
+      const kind = VIDEO_TYPE_BY_ID.get(a.kind)!;
+      const format: Format = a.format ?? kind.format;
+      const audience = a.audience ?? (kind.campaign ? "everyone" : undefined);
+      const product = a.product ?? (audience ? AUDIENCE_BY_ID.get(audience)?.product : undefined) ?? (kind.campaign ? "all" : undefined);
+      const brief: Brief = { type: kind.id, audience, product, platform: a.platform, goal: a.brief.trim(), autopilot: a.autopilot ?? true };
+      const { data: row, error } = await db
+        .from("motion_projects")
+        .insert({ title: a.title?.trim() || kind.label, format, stage: "plan", blueprint: a.template ?? kind.blueprint[format], brief })
+        .select("id")
+        .single();
+      if (error) throw new Error(error.message);
+      await start(ctx, { projectId: row.id, kind: "plan", text: a.brief.trim() });
+      return text(`Planning "${a.title?.trim() || kind.label}" (video id ${row.id}). The plan takes about a minute: call get_video with this id, then show the person the plan. ${link(ctx, row.id)}`);
+    }),
+  );
+
+  server.registerTool(
+    "revise_plan",
+    {
+      title: "Change the plan",
+      description: "Asks the studio's Claude to revise a video's plan, e.g. 'make it 20 seconds', 'aim it at accountants', 'lead with the bank statement upload'. A revised plan needs approving again.",
+      inputSchema: { video_id: z.string(), changes: z.string().min(3).describe("What to change, in the person's words.") },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    run("revise_plan", ctx, async ({ video_id, changes }: { video_id: string; changes: string }) => {
+      const p = await project(ctx, video_id);
+      if (p.spec?.scenes?.length) return fail("This video is already built; use build_video with notes to change it.");
+      await start(ctx, { projectId: p.id, kind: "plan", text: changes.trim() });
+      return text("Revising the plan (about a minute). Call get_video for the new revision.");
+    }),
+  );
+
+  server.registerTool(
+    "get_video",
+    {
+      title: "A video's status",
+      description: "Everything about one video: the plan, the script, the latest version and review, the task running now, Envato items still needed and the link to watch. Use it to follow planning and production.",
+      inputSchema: { video_id: z.string() },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    run("get_video", ctx, async ({ video_id }: { video_id: string }) => {
+      const p = await project(ctx, video_id);
+      const [{ data: jobs }, { data: msgs }] = await Promise.all([
+        db.from("motion_jobs").select("kind, status, message, created_at, updated_at").eq("project_id", p.id).order("created_at", { ascending: false }).limit(4),
+        db.from("motion_messages").select("role, content, data, created_at").eq("project_id", p.id).order("id", { ascending: false }).limit(4),
+      ]);
+      const live = (jobs ?? []).find((j: any) => j.status === "queued" || j.status === "running");
+      const last = (jobs ?? [])[0];
+      const needs = await needsFor(ctx, p);
+      const script = p.script as any;
+      const parts = [
+        `VIDEO "${p.title}" (id ${p.id}) · ${p.format} · stage ${p.stage}${p.version ? ` · version ${p.version}` : ""}`,
+        `Link: ${link(ctx, p.id)}`,
+        live ? `WORKING NOW: ${live.kind} · ${live.message} (started ${String(live.created_at).slice(11, 19)} UTC). Check again in 20-30 seconds.` : last?.status === "error" ? `LAST TASK FAILED: ${last.kind} · ${last.message}` : "Nothing is running.",
+        p.plan ? planText(p.plan) : live?.kind === "plan" ? "The plan is being written." : "No plan.",
+        script?.scenes?.length
+          ? `SCRIPT (${script.approvedAt ? `approved${script.approvedBy ? ` by ${script.approvedBy}` : ""}` : "waiting for approval"}), ${script.scenes.length} scenes, ${script.length ?? ""}s:\n${script.scenes.map((s: any, i: number) => `  ${i + 1}. ${s.seconds}s · VO "${s.vo}" · on screen "${s.onScreen}"`).join("\n")}`
+          : "",
+        needs.length ? `ENVATO ITEMS STILL NEEDED: ${needs.length} (media_needs lists them).` : "",
+        msgs?.length ? `LATEST MESSAGES:\n${(msgs as any[]).reverse().map((m) => `  [${m.role}${m.data?.by ? ` ${m.data.by}` : ""}] ${String(m.content).slice(0, 600)}`).join("\n")}` : "",
+        p.version ? "To get MP4s, open the link and press Export (it renders in the browser)." : "",
+      ];
+      return text(parts.filter(Boolean).join("\n\n"));
+    }),
+  );
+
+  server.registerTool(
+    "approve_plan",
+    {
+      title: "Approve the plan",
+      description: "Approves a video's current plan on behalf of the person who said yes, and starts work. then='produce' (default) lets the studio write the script, make the voiceover and music, and build the video on its own; then='script' stops after the script for the person to read. Only call after the person has clearly approved this plan.",
+      inputSchema: { video_id: z.string(), then: z.enum(["produce", "script"]).optional() },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    run("approve_plan", ctx, async ({ video_id, then }: { video_id: string; then?: "produce" | "script" }) => {
+      const p = await project(ctx, video_id);
+      if (!p.plan) return fail("There's no plan to approve yet. get_video shows when it's ready.");
+      if (p.plan.approvedAt) return fail(`This plan was already approved by ${p.plan.approvedBy ?? "the team"}. get_video shows progress.`);
+      const plan = { ...p.plan, approvedAt: new Date().toISOString(), approvedBy: `${ctx.me.name} (via Claude)` };
+      const { error } = await db.from("motion_projects").update({ plan, stage: "script", format: plan.format || p.format, blueprint: plan.blueprint || p.blueprint }).eq("id", p.id);
+      if (error) throw new Error(error.message);
+      if ((then ?? "produce") === "produce") {
+        await start(ctx, { projectId: p.id, kind: "produce" });
+        return text("Approved. Production has started: script, voiceover, music and the build take two to four minutes. Meanwhile, media_needs lists the Envato items to fetch.");
+      }
+      await start(ctx, { projectId: p.id, kind: "script", text: "Write the script from the approved plan." });
+      return text("Approved. The script is being written (about a minute); show it to the person, then approve_script builds the video.");
+    }),
+  );
+
+  server.registerTool(
+    "approve_script",
+    {
+      title: "Approve the script and build",
+      description: "Approves a video's script on behalf of the person who said yes, and builds the video from it. Only call after the person has approved the script.",
+      inputSchema: { video_id: z.string() },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    run("approve_script", ctx, async ({ video_id }: { video_id: string }) => {
+      const p = await project(ctx, video_id);
+      if (!p.script?.scenes?.length) return fail("There's no script yet.");
+      const script = { ...p.script, approvedAt: new Date().toISOString(), approvedBy: `${ctx.me.name} (via Claude)` };
+      const { error } = await db.from("motion_projects").update({ script }).eq("id", p.id);
+      if (error) throw new Error(error.message);
+      await start(ctx, { projectId: p.id, kind: "generate", fromScript: true, text: "Build the video from the approved script." });
+      return text("Approved. Building the video (one to two minutes); get_video shows when it's ready.");
+    }),
+  );
+
+  server.registerTool(
+    "build_video",
+    {
+      title: "Build or change the video",
+      description: "Rebuilds a video: with notes, the studio's Claude changes the current version as asked ('slow scene 3 down', 'use the new music'); without notes, it rebuilds from the approved script, which is what to do after adding Envato media.",
+      inputSchema: { video_id: z.string(), notes: z.string().optional() },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    run("build_video", ctx, async ({ video_id, notes }: { video_id: string; notes?: string }) => {
+      const p = await project(ctx, video_id);
+      const n = notes?.trim();
+      if (n) {
+        await start(ctx, { projectId: p.id, kind: "generate", text: n });
+        return text("Working on it (one to two minutes). get_video shows the new version.");
+      }
+      if (!p.script?.approvedAt) return fail("There's no approved script to build from. Approve the plan or the script first, or give notes.");
+      await start(ctx, { projectId: p.id, kind: "generate", fromScript: true, text: "Build the video again from the approved script with the media added since." });
+      return text("Rebuilding from the script with the new media (one to two minutes). get_video shows the new version.");
+    }),
+  );
+
+  server.registerTool(
+    "media_needs",
+    {
+      title: "Media the video still needs",
+      description: "The Envato items a video's plan or script asks for that haven't been added: each with its request id, kind, search words, what it's for, and the Envato project name to license it to.",
+      inputSchema: { video_id: z.string() },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    run("media_needs", ctx, async ({ video_id }: { video_id: string }) => {
+      const p = await project(ctx, video_id);
+      const needs = await needsFor(ctx, p);
+      if (!needs.length) return text("Nothing is waiting: every Envato item is in (or none was asked for).");
+      return text(
+        [
+          `Envato project to license them to: "TaxStreem Motion · ${p.title}"`,
+          ...needs.map((n, i) => `${i + 1}. ${n.kind}: "${n.words}" for ${n.for}\n   request id: ${n.id}`),
+          "For each: search Envato, pick what fits the plan, license and download it to that project, then add_media with the download link, the licence certificate link, the Envato item link and the request id.",
+        ].join("\n"),
+      );
+    }),
+  );
+
+  server.registerTool(
+    "add_media",
+    {
+      title: "Add a licensed file to a video",
+      description: "Adds a photo, clip, music or sound effect to a video from a download link (an Envato download, a ZIP is fine) or from a file uploaded with get_upload_link. The studio downloads it in the background, unzips it, converts clips to a 1080p MP4 and music to MP3, stores the licence certificate with it, and puts it in the scene that asked for it. Download links expire quickly, so call this right after licensing.",
+      inputSchema: {
+        video_id: z.string(),
+        url: z.string().url().optional().describe("Direct download link (https)."),
+        uploaded_path: z.string().optional().describe("The path returned by get_upload_link, instead of url."),
+        kind: z.enum(["photo", "video", "music", "sfx"]),
+        title: z.string().min(1).describe("The item's title on Envato."),
+        author: z.string().optional(),
+        item_url: z.string().url().optional().describe("The item's page on elements.envato.com."),
+        licence_url: z.string().url().optional().describe("The licence certificate download link."),
+        licence_text: z.string().optional().describe("The licence details, if there is no certificate link."),
+        request_id: z.string().optional().describe("The request id from media_needs this file fills."),
+        source: z.enum(["envato", "pexels", "team", "other"]).optional().describe("Default envato."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
+    run("add_media", ctx, async (a: { video_id: string; url?: string; uploaded_path?: string; kind: string; title: string; author?: string; item_url?: string; licence_url?: string; licence_text?: string; request_id?: string; source?: string }) => {
+      const p = await project(ctx, a.video_id);
+      if (!a.url && !a.uploaded_path) return fail("Give url (a download link) or uploaded_path (from get_upload_link).");
+      if (a.url && !/^https:\/\//i.test(a.url)) return fail("The download link must be https.");
+      if (a.uploaded_path && !a.uploaded_path.startsWith(`motion/${p.id}/incoming/`)) return fail("That uploaded_path isn't one get_upload_link gave for this video.");
+      const input = { projectId: p.id, url: a.url, uploadedPath: a.uploaded_path, kind: a.kind, title: a.title, author: a.author, itemUrl: a.item_url, licenceUrl: a.licence_url, licenceText: a.licence_text, fills: a.request_id, source: a.source ?? "envato", by: ctx.me.name, licensedFor: `TaxStreem Motion · ${p.title}` };
+      const { data: job, error } = await db.from("motion_jobs").insert({ project_id: p.id, kind: "fetch", status: "queued", message: `Adding ${a.title}`, input }).select("id").single();
+      if (error) throw new Error(error.message);
+      const res = await fetch(`${ctx.origin}/.netlify/functions/motion-ingest`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${ctx.me.token}` },
+        body: JSON.stringify({ jobId: job.id }),
+      });
+      if (res.status >= 400) {
+        await db.from("motion_jobs").update({ status: "error", message: `Couldn't start the download (${res.status}).` }).eq("id", job.id);
+        return fail("The studio couldn't start the download. Try again.");
+      }
+      return text(`Adding "${a.title}" in the background (usually under a minute; clips take longer). get_video shows it under the running task; when every item is in, build_video rebuilds with them.`);
+    }),
+  );
+
+  server.registerTool(
+    "get_upload_link",
+    {
+      title: "Upload link for a file",
+      description: "A one-time link to upload a file straight into a video's storage (HTTP PUT with the file as the body, up to 50 MB), for when there is a file rather than a download link. Then call add_media with the returned uploaded_path.",
+      inputSchema: { video_id: z.string(), filename: z.string().min(1) },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    run("get_upload_link", ctx, async ({ video_id, filename }: { video_id: string; filename: string }) => {
+      const p = await project(ctx, video_id);
+      const safe = filename.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(-80) || "file";
+      const path = `motion/${p.id}/incoming/${crypto.randomUUID().slice(0, 8)}-${safe}`;
+      const { data, error } = await db.storage.from("media").createSignedUploadUrl(path);
+      if (error || !data) throw new Error(error?.message ?? "Couldn't make an upload link.");
+      return text(`Upload with: PUT ${data.signedUrl}\n(body: the file bytes; header Content-Type: the file's type; valid for 2 hours, up to 50 MB)\nThen add_media with uploaded_path "${path}".`);
+    }),
+  );
+}

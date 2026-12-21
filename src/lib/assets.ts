@@ -81,6 +81,6 @@ export async function bitmapFor(a: AssetRow): Promise<ImageBitmap> {
 export async function removeAsset(a: AssetRow) {
   if (a.meta?.library === "screens") throw new Error("Product screens belong to the whole team's library; they are replaced by importing a newer library.");
   check(await sb.from("motion_assets").delete().eq("id", a.id));
-  const paths = [...new Set([a.path, a.meta?.preview, a.meta?.poster, a.meta?.sheet, a.meta?.textPath].filter(Boolean))] as string[];
+  const paths = [...new Set([a.path, a.meta?.preview, a.meta?.poster, a.meta?.sheet, a.meta?.textPath, a.meta?.licence?.certificate].filter(Boolean))] as string[];
   await sb.storage.from("media").remove(paths);
 }
