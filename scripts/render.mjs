@@ -57,7 +57,7 @@ for (const a of many("asset")) {
 const words = opt("words") ? JSON.parse(readFileSync(opt("words"), "utf8")) : undefined;
 const beats = opt("beats") ? JSON.parse(readFileSync(opt("beats"), "utf8")) : undefined;
 
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml", ".json": "application/json", ".webp": "image/webp", ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml", ".json": "application/json", ".webp": "image/webp", ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".wasm": "application/wasm" };
 const server = createServer((req, res) => {
   const raw = (req.url || "/").split("?")[0];
   const url = decodeURIComponent(raw);

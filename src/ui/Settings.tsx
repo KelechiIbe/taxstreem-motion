@@ -227,7 +227,7 @@ function Connector() {
       <ol className="small" style={{ margin: 0, paddingLeft: 18 }}>
         <li>In Claude, open Settings, then Connectors, and add a custom connector named TaxStreem Motion with the address above.</li>
         <li>Press Connect and sign in with your studio email and password. Claude then works as you, with your role.</li>
-        <li>Add Envato's own connector from Claude's connector directory and sign in to Envato, so Claude can license and download Elements items to the right project.</li>
+        <li>Add Envato's own connector as a custom connector named Envato, with the URL https://app.envato.com/api/public/v1/mcp, and sign in to Envato, so Claude can license and download Elements items to the right project.</li>
         <li>Ask Claude for a video, e.g. "Plan a 30-second walkthrough for Lagos pharmacies on filing VAT".</li>
       </ol>
       <p className="small muted" style={{ margin: 0 }}>The connector can't delete videos or change these settings. Disconnect it from Claude's connector settings at any time.</p>

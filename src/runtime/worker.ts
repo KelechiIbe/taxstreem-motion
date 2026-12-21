@@ -4,7 +4,8 @@
 // Scene code, including Claude's custom scenes, runs here with no access to the app's session.
 
 import { AudioSample, AudioSampleSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, WebMOutputFormat, canEncodeAudio, canEncodeVideo } from "mediabunny";
-import { Composition, contactSheet, renderSettled, reviewTimes } from "./composition";
+import { Composition, contactSheet, fillers, renderSettled, reviewTimes } from "./composition";
+import { LottieProvider } from "./lottie";
 import { makeStage } from "./draw";
 import { ensureFonts, familiesFor } from "./fonts";
 import { getLook } from "./looks";
@@ -19,6 +20,9 @@ let comp: Composition | null = null;
 let current: { spec: VideoSpec; format: Format; words?: Word[]; beats?: number[] } | null = null;
 const images = new Map<string, ImageBitmap>();
 const videos = new VideoProvider();
+const lotties = new LottieProvider();
+/** Everything a frame may wait for: decoded video frames and Lottie players. */
+const wait = fillers(videos, lotties);
 const fontSet = self.fonts as unknown as FontFaceSet;
 let fontsReady: Promise<void> = Promise.resolve();
 const cancelled = new Set<string>();
@@ -28,7 +32,7 @@ const post = (msg: unknown, transfer: Transferable[] = []) => self.postMessage(m
 
 function build(scale: number): Composition | null {
   if (!current) return null;
-  return new Composition(current.spec, makeStage(current.format, scale), { images, video: videos, words: current.words, beats: current.beats });
+  return new Composition(current.spec, makeStage(current.format, scale), { images, video: videos, lottie: lotties, words: current.words, beats: current.beats });
 }
 
 async function blobFrom(c: OffscreenCanvas, type = "image/jpeg", quality = 0.88) {
@@ -51,6 +55,17 @@ self.onmessage = async (e: MessageEvent) => {
           post({ type: "video", id: m.id, ok: true, ...info });
         } catch (err) {
           post({ type: "video", id: m.id, ok: false, message: (err as Error).message });
+        }
+        if (comp && pctx) void seekPreview(m.t ?? 0);
+        break;
+      }
+      case "lottie": {
+        // a Lottie animation for scenes and overlays: players are built when a frame first needs them
+        try {
+          const info = lotties.add(m.assetId, m.data);
+          post({ type: "lottie", id: m.id, ok: true, ...info });
+        } catch (err) {
+          post({ type: "lottie", id: m.id, ok: false, message: (err as Error).message });
         }
         if (comp && pctx) void seekPreview(m.t ?? 0);
         break;
@@ -95,7 +110,7 @@ self.onmessage = async (e: MessageEvent) => {
         const full = build(1);
         if (!full) throw new Error("Nothing loaded");
         const times = m.times ?? reviewTimes(full);
-        const sheet = await contactSheet(full, times, m.cols ?? (current!.format === "16:9" ? 4 : 6), m.thumbW ?? (current!.format === "16:9" ? 420 : 260), videos);
+        const sheet = await contactSheet(full, times, m.cols ?? (current!.format === "16:9" ? 4 : 6), m.thumbW ?? (current!.format === "16:9" ? 420 : 260), wait);
         post({ type: "sheet", id: m.id, blob: await blobFrom(sheet, "image/jpeg", 0.82), times, warnings: [...full.warnings] });
         break;
       }
@@ -103,7 +118,7 @@ self.onmessage = async (e: MessageEvent) => {
         const c = build(m.scale ?? 0.4);
         if (!c) throw new Error("Nothing loaded");
         const canvas = new OffscreenCanvas(c.stage.W, c.stage.H);
-        await renderSettled(c, canvas.getContext("2d")!, m.t ?? Math.min(c.duration * 0.3, 2.5), videos);
+        await renderSettled(c, canvas.getContext("2d")!, m.t ?? Math.min(c.duration * 0.3, 2.5), wait);
         post({ type: "still", id: m.id, blob: await blobFrom(canvas, "image/jpeg", 0.85) });
         break;
       }
@@ -124,8 +139,8 @@ async function seekPreview(t: number) {
   if (!comp || !pctx) return;
   const token = ++seekToken;
   comp.render(pctx, t);
-  for (let k = 0; k < 3 && videos.hasMisses(); k++) {
-    await videos.fill();
+  for (let k = 0; k < 3 && wait.hasMisses(); k++) {
+    await wait.fill();
     if (token !== seekToken || !comp || !pctx) return;
     comp.render(pctx, t);
   }
@@ -191,7 +206,7 @@ async function exportVideo(m: { id: string; format: Format; fps?: number; audio?
     for (let f = 0; f < frames; f++) {
       if (cancelled.has(m.id)) throw new Error("Export cancelled");
       const t = f / fps;
-      await renderSettled(c, ctx, t, videos);
+      await renderSettled(c, ctx, t, wait);
       await feed(t + 1);
       await video.add(t, 1 / fps);
       if (f % 10 === 0) post({ type: "progress", id: m.id, p: f / frames });

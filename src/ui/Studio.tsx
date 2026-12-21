@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { bitmapFor, removeAsset, uploadAudio, uploadImage, type AssetRow } from "../lib/assets";
+import { bitmapFor, removeAsset, uploadAudio, uploadImage, uploadLottie, type AssetRow } from "../lib/assets";
 import { decodeUrl, mix, Playback } from "../lib/audio";
 import { DOC_ACCEPT, isDocument, uploadDocument } from "../lib/documents";
 import { assetBlob, ensurePreview, uploadSample, uploadVideo } from "../lib/media";
@@ -12,7 +12,7 @@ import type { Format, PaletteSpec, Script, VideoSpec } from "../runtime/types";
 import { checkSpec } from "../runtime/validate";
 import { TopBar, type Me } from "./App";
 import { Chat, type MessageRow } from "./Chat";
-import { EnvatoModal, ImageModal, StockModal, StyleModal, type EnvatoItem, type EnvatoType, type StockItem } from "./MediaModals";
+import { EnvatoModal, ImageModal, LottieModal, StockModal, StyleModal, type EnvatoItem, type EnvatoType, type StockItem } from "./MediaModals";
 import { ExportModal, JsonModal, VoiceModal } from "./Modals";
 import { Player } from "./Player";
 import { SceneDirector, type Direction } from "./SceneDirector";
@@ -99,7 +99,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [mixed, setMixed] = useState<AudioBuffer | null>(null);
   const [tab, setTab] = useState<"assets" | "versions" | "renders">("assets");
-  const [modal, setModal] = useState<null | "voice" | "export" | "json" | "style" | "stock" | "image" | "envato" | "screens">(null);
+  const [modal, setModal] = useState<null | "voice" | "export" | "json" | "style" | "stock" | "image" | "envato" | "screens" | "lottie">(null);
   const [previewTpl, setPreviewTpl] = useState<string | null>(null);
   const [director, setDirector] = useState<{ sceneId: string; index: number; mode: "script" | "video" } | null>(null);
   const [envatoAsk, setEnvatoAsk] = useState<{ query?: string; type?: EnvatoType; sceneId?: string; request?: string } | null>(null);
@@ -254,6 +254,12 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       for (const s of spec.scenes) if (s.type === "custom" && typeof s.props?.code === "string") for (const a of assets) if ((a.kind === "image" || a.kind === "video") && s.props.code.includes(a.id)) wanted.add(a.id);
       const imgs = [...wanted].filter((id) => mediaAsset(id, byId)?.kind === "image" && !renderer.hasImage(id));
       const clips = [...wanted].filter((id) => byId.get(id)?.kind === "video" && !renderer.hasVideo(id));
+      const lots = [...wanted].filter((id) => byId.get(id)?.kind === "lottie" && !renderer.hasLottie(id));
+      for (const id of lots) {
+        const a = byId.get(id)!;
+        const r = await renderer.sendLottie(id, await (await fetch(await fileUrl(a.path))).text(), tRef.current).catch((e) => ({ ok: false, message: (e as Error).message }));
+        if (!r.ok && live) setErr(`${a.name}: ${r.message}`);
+      }
       if (imgs.length || clips.length) setStage(clips.length ? "Loading clips" : "Loading images");
       if (imgs.length) {
         const out: Record<string, ImageBitmap> = {};
@@ -383,6 +389,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       return uploadSample(projectId, f, setStage);
     }
     if (!kind && isDocument(f)) return uploadDocument(projectId, f);
+    if (/\.json$/i.test(f.name) || f.type === "application/json") return uploadLottie(projectId, f);
     if (isVideo) return uploadVideo(projectId, f, setStage);
     if (f.type.startsWith("image/")) return uploadImage(projectId, f);
     if (f.type.startsWith("audio/") || AUDIO_FILE.test(f.name)) return uploadAudio(projectId, f, kind === "voice" || kind === "audio" ? kind : /voice|vo\b|narration/i.test(f.name) ? "voice" : "audio");
@@ -425,6 +432,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   const idsFor = () => ({
     imageIds: new Set(assets.filter((a) => a.kind === "image").flatMap((a) => (a.meta?.full ? [a.id, `${a.id}#full`] : [a.id]))),
     videoIds: new Set(assets.filter((a) => a.kind === "video").map((a) => a.id)),
+    lottieIds: new Set(assets.filter((a) => a.kind === "lottie").map((a) => a.id)),
     audioIds: new Set(assets.filter((a) => a.kind === "audio" || a.kind === "voice").map((a) => a.id)),
     format: project!.format,
   });
@@ -702,6 +710,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
               }}
               onImage={() => setModal("image")}
               onScreens={() => setModal("screens")}
+              onLottie={() => setModal("lottie")}
               onFiles={onFiles}
             />
           )}
@@ -803,6 +812,16 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           onClose={() => setModal(null)}
         />
       )}
+      {modal === "lottie" && (
+        <LottieModal
+          projectId={projectId}
+          onClose={() => setModal(null)}
+          onAdded={(row) => {
+            setAssets((a) => [...a, row]);
+            setPendingAttach((x) => [...x, row.id]);
+          }}
+        />
+      )}
       {modal === "envato" && <EnvatoModal initial={envatoAsk ?? undefined} onClose={() => { setModal(null); setEnvatoAsk(null); }} onAdd={addEnvato} />}
       {modal === "image" && (
         <ImageModal
@@ -830,13 +849,14 @@ function AssetsPanel(p: {
   onEnvato: () => void;
   onImage: () => void;
   onScreens: () => void;
+  onLottie: () => void;
   onFiles: (f: File[], kind?: "audio" | "voice" | "sample") => void;
 }) {
   const [urls, setUrls] = useState<Record<string, string>>({});
   useEffect(() => {
     p.assets.forEach((a) => {
       if (urls[a.id]) return;
-      const path = a.kind === "image" ? a.meta?.preview || a.path : a.kind === "video" ? a.meta?.poster : a.kind === "reference" ? a.meta?.sheet : a.path;
+      const path = a.kind === "image" ? a.meta?.preview || a.path : a.kind === "video" ? a.meta?.poster : a.kind === "reference" ? a.meta?.sheet : a.kind === "lottie" ? a.meta?.preview : a.path;
       if (path) fileUrl(path).then((u) => setUrls((x) => ({ ...x, [a.id]: u })), () => {});
     });
   }, [p.assets]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -860,19 +880,21 @@ function AssetsPanel(p: {
       const size = m.words ? `${Number(m.words).toLocaleString()} words` : bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
       return `${what} · ${size}${m.truncated ? " · first 120,000 characters" : ""} · for Claude to read`;
     }
+    if (a.kind === "lottie") return `Lottie · ${Number(m.duration ?? 0).toFixed(1)}s a play${m.source === "lottiefiles" ? " · LottieFiles" : ""}`;
     if (a.kind === "reference") return `Sample · ${Number(m.duration ?? 0).toFixed(1)}s · ${(m.shots ?? []).length} shots${m.bpm ? ` · ${Math.round(m.bpm)} BPM` : ""}`;
     return `${Number(m.duration ?? 0).toFixed(1)}s${m.bpm ? ` · ${Math.round(m.bpm)} BPM` : ""}${a.kind === "voice" ? (m.words?.length ? " · timed" : " · no timings") : ""}`;
   };
   return (
     <div className="list">
       <div className="row wrap pad">
-        <button className="btn small" onClick={() => pick("image/*")}>+ Image</button>
+        <button className="btn small" onClick={() => pick("image/*,.json")}>+ Image</button>
         <button className="btn small" onClick={() => pick("video/*,.mov,.mp4,.webm,.m4v")}>+ Clip</button>
         <button className="btn small" onClick={() => pick("audio/*", "audio")}>+ Music</button>
         <button className="btn small" onClick={p.onVoice}>Voiceover</button>
         <button className="btn small" onClick={p.onEnvato} title="Search Envato Elements">Envato</button>
         {p.onStock && <button className="btn small" onClick={p.onStock}>Pexels</button>}
         <button className="btn small" onClick={p.onImage}>AI image</button>
+        <button className="btn small" onClick={p.onLottie} title="Free animations from LottieFiles, recoloured to the video's colours">Lottie</button>
         <button className="btn small" onClick={p.onScreens} title="Real TaxStreem screens, searchable, with where each button and panel sits">Product screens</button>
         <button className="btn small" onClick={() => pick("video/*,.mov,.mp4,.webm,.m4v", "sample")} title="A motion design for Claude to replicate or learn from">+ Sample</button>
         <button className="btn small" onClick={() => pick(DOC_ACCEPT)} title="A brief, notes or an article for Claude to work from: Word, PDF or text">+ Document</button>
@@ -880,11 +902,12 @@ function AssetsPanel(p: {
       {p.assets.length === 0 && <p className="muted small pad">Upload product screenshots, footage or screen recordings, or make a voiceover. Add a Word, PDF or text document (a brief, notes, an article) and Claude works from it. Search Envato for clips, photos and music, or generate an image. Add a sample video and ask Claude to replicate or tweak it; for a YouTube example, paste the link in the chat.</p>}
       {p.assets.map((a) => (
         <div key={a.id} className="asset">
-          {a.kind === "image" || a.kind === "video" || a.kind === "reference" ? (
+          {a.kind === "image" || a.kind === "video" || a.kind === "reference" || a.kind === "lottie" ? (
             <div className="thumb-wrap">
               {urls[a.id] ? <img src={urls[a.id]} alt="" /> : <div className="audio-ico">…</div>}
               {a.kind === "video" && <span className="badge">▶</span>}
               {a.kind === "reference" && <span className="badge">Sample</span>}
+              {a.kind === "lottie" && <span className="badge">Lottie</span>}
             </div>
           ) : (
             <div className={`audio-ico ${a.kind === "document" ? "doc" : ""}`}>{a.kind === "voice" ? "VO" : a.kind === "document" ? (a.meta?.format === "pdf" ? "PDF" : "DOC") : "♪"}</div>

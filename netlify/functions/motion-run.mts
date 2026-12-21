@@ -4,7 +4,7 @@ import type { Config } from "@netlify/functions";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireUser, download } from "./_lib/db";
 import { env } from "./_lib/http";
-import { getClaude, getKey } from "./_lib/keys";
+import { getClaude, getKey, type ClaudeCred } from "./_lib/keys";
 import { BLUEPRINT_BY_ID, blueprintGuide, blueprintMenu } from "../../src/runtime/blueprints";
 import { callTool, MODEL, type Block, type Msg } from "./_lib/claude";
 import { GENERATE_SYSTEM, PLAN_SYSTEM, PLAN_TOOL, REVIEW_SYSTEM, REVIEW_TOOL, SCRIPT_SYSTEM, SCRIPT_TOOL, UPDATE_TOOL } from "./_lib/prompts";
@@ -12,6 +12,7 @@ import { AUDIENCE_BY_ID, VIDEO_TYPE_BY_ID, typeGuide, typeMenu, type Brief, type
 import { composeMusic, makeVoiceover, pickVoice } from "./_lib/audiogen";
 import { knowledgeBlock, loadKnowledge, withKnowledge } from "./_lib/knowledge";
 import { generateImage, importStock, pexelsSearch, storeAsset, youtubeLinks, youtubeRef, type StoredAsset } from "./_lib/media";
+import { lottieForRequest } from "./_lib/lottie";
 import { checkSpec } from "../../src/runtime/validate";
 import { mediaIds } from "../../src/runtime/audioplan";
 import { LOOK_BY_ID } from "../../src/runtime/looks";
@@ -23,7 +24,7 @@ export const config: Config = { background: true };
 interface Asset {
   id: string;
   project_id: string | null;
-  kind: "image" | "audio" | "voice" | "video" | "reference" | "document";
+  kind: "image" | "audio" | "voice" | "video" | "reference" | "document" | "lottie";
   name: string;
   path: string;
   mime: string;
@@ -93,6 +94,7 @@ export default async (req: Request) => {
       imageIds: new Set(list.filter((a) => a.kind === "image").flatMap((a) => (a.meta?.full ? [a.id, `${a.id}#full`] : [a.id]))),
       videoIds: new Set(list.filter((a) => a.kind === "video").map((a) => a.id)),
       audioIds: new Set(list.filter((a) => a.kind === "audio" || a.kind === "voice").map((a) => a.id)),
+      lottieIds: new Set(list.filter((a) => a.kind === "lottie").map((a) => a.id)),
       format: project.format as Format,
     });
 
@@ -207,7 +209,7 @@ export default async (req: Request) => {
       let notes: string[] = [];
       if (out.input.spec) {
         const aimed = await aimFlowSteps(db, out.input.spec, assets);
-        const fetched = await resolveMedia(db, out.input.spec, project, target, (m) => update({ message: m }));
+        const fetched = await resolveMedia(db, out.input.spec, project, target, (m) => update({ message: m }), cred);
         if (fetched.added) assets = await loadAssets();
         let checked = checkSpec(out.input.spec, idsFor(assets));
         const problems = [...fetched.problems, ...checked.errors];
@@ -231,7 +233,7 @@ export default async (req: Request) => {
           if (retry.input.spec) {
             out = retry;
             aimed.splice(0, aimed.length, ...(await aimFlowSteps(db, retry.input.spec, assets)));
-            const again = await resolveMedia(db, retry.input.spec, project, target, (m) => update({ message: m }));
+            const again = await resolveMedia(db, retry.input.spec, project, target, (m) => update({ message: m }), cred);
             if (again.added) assets = await loadAssets();
             checked = checkSpec(retry.input.spec, idsFor(assets));
             checked.errors.push(...again.problems);
@@ -588,7 +590,26 @@ async function visualBlocks(db: SupabaseClient, assets: Asset[], project: any, a
 const MEDIA_KEYS = ["media", "video", "image"];
 
 /** Replaces "stock:..." and "generate:..." requests in a spec with imported asset ids. */
-async function resolveMedia(db: SupabaseClient, spec: VideoSpec, project: any, target: string | null, say: (m: string) => unknown) {
+/** Claude looks at the poster frames of the first LottieFiles results and picks the one that suits the brand. */
+async function pickLottie(cred: ClaudeCred, query: string, posters: { mime: string; data: string }[]): Promise<number> {
+  const content: Block[] = [];
+  posters.forEach((p, i) => {
+    content.push({ type: "text", text: `Animation ${i + 1}:` });
+    content.push({ type: "image", source: { type: "base64", media_type: p.mime, data: p.data } });
+  });
+  content.push({ type: "text", text: `Which animation best shows "${query}"?` });
+  const out = await callTool<{ pick: number }>({
+    cred,
+    system:
+      "You choose a Lottie animation for a short TaxStreem marketing video (a calm, premium Nigerian tax and accounting brand). Each picture is an animation's poster frame. The video recolours it to the brand blue and keeps its lightness, so judge the shapes and the idea, not the colours. Pick the one that shows the request most clearly as a clean, modern accent: simple flat or line shapes, one idea, nothing that wasn't asked for (no cartoon people or mascots, no extra props such as a party popper when only confetti was asked for, no words inside, no busy scenes). If none is clean, pick the least busy.",
+    messages: [{ role: "user", content }],
+    tool: { name: "pick_animation", description: "The chosen animation.", input_schema: { type: "object", properties: { pick: { type: "integer", description: "The animation's number, from 1." } }, required: ["pick"] } },
+    maxTokens: 400,
+  });
+  return Math.round(out.input.pick) - 1;
+}
+
+async function resolveMedia(db: SupabaseClient, spec: VideoSpec, project: any, target: string | null, say: (m: string) => unknown, cred?: ClaudeCred) {
   const problems: string[] = [];
   const notes: string[] = [];
   const ids: string[] = [];
@@ -599,10 +620,14 @@ async function resolveMedia(db: SupabaseClient, spec: VideoSpec, project: any, t
     const scan = (o: Record<string, any>) => MEDIA_KEYS.forEach((k) => typeof o?.[k] === "string" && /^(stock|generate):/i.test(o[k]) && requests.push({ holder: o, key: k, value: o[k] }));
     scan(p);
     if (Array.isArray(p.items)) p.items.forEach((it: any) => it && typeof it === "object" && scan(it));
+    // LottieFiles requests: the lottie scene's animation and any overlay
+    if (typeof p.lottie === "string" && /^lottie:/i.test(p.lottie)) requests.push({ holder: p, key: "lottie", value: p.lottie });
+    if (p.overlay && typeof p.overlay === "object" && typeof p.overlay.lottie === "string" && /^lottie:/i.test(p.overlay.lottie)) requests.push({ holder: p.overlay, key: "lottie", value: p.overlay.lottie });
   }
   if (!requests.length) return { problems, notes, ids, added: 0 };
   let stockLeft = 6;
   let genLeft = 3;
+  let lottieLeft = 4;
   let pexelsKey: string | null | undefined;
   let elevenKey: string | null | undefined;
   for (const r of requests) {
@@ -613,7 +638,14 @@ async function resolveMedia(db: SupabaseClient, spec: VideoSpec, project: any, t
     }
     let id: string | null = null;
     try {
-      if (/^stock:/i.test(r.value)) {
+      if (/^lottie:/i.test(r.value)) {
+        if (lottieLeft-- <= 0) throw new Error("only 4 Lottie animations are fetched per answer");
+        const query = r.value.replace(/^lottie:/i, "").trim();
+        await say(`Finding a Lottie animation: ${query}`);
+        const got = await lottieForRequest(db, query, target, cred ? (q, posters) => pickLottie(cred, q, posters) : undefined);
+        id = got.asset.id;
+        notes.push(`Lottie "${query}": "${got.item.name}" by ${got.item.author || "a LottieFiles creator"} (free LottieFiles animation).`);
+      } else if (/^stock:/i.test(r.value)) {
         if (stockLeft-- <= 0) throw new Error("only 6 stock requests are fetched per answer");
         pexelsKey ??= await getKey(db, "pexels").catch(() => null);
         if (!pexelsKey) throw new Error("no Pexels key is set, so stock can't be fetched (an admin can add one in Settings)");
@@ -727,6 +759,7 @@ function describeAssets(assets: Asset[]): string {
       const scope = a.project_id ? "" : " [team library]";
       if (a.kind === "image") return `- "${a.id}" · image · ${a.name} · ${m.width ?? "?"}×${m.height ?? "?"}${m.source ? ` · from ${m.source}` : ""}${scope}`;
       if (a.kind === "video") return `- "${a.id}" · video clip · ${a.name} · ${m.width ?? "?"}×${m.height ?? "?"} · ${Number(m.duration ?? 0).toFixed(1)}s${m.hasAudio ? " · has sound" : ""}${m.source ? ` · from ${m.source}` : ""}${scope}`;
+      if (a.kind === "lottie") return `- "${a.id}" · Lottie animation · ${a.name} · ${m.width ?? "?"}×${m.height ?? "?"} · ${Number(m.duration ?? 0).toFixed(1)}s a play${m.source ? ` · from ${m.source}` : ""}${scope}`;
       if (a.kind === "document") return `- "${a.id}" · DOCUMENT (source material to read, never media) · ${a.name}${m.words ? ` · ${m.words} words` : m.format === "pdf" ? " · PDF" : ""} · its text comes with script and build requests`;
       if (a.kind === "reference") {
         const shots: number[] = m.shots ?? [];

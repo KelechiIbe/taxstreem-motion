@@ -6,7 +6,7 @@ The studio is also a remote MCP server, so a team member's own Claude (Claude Du
 
 1. In Claude, open **Settings → Connectors → Add custom connector**. Name it TaxStreem Motion and give it the address `https://<the studio's address>/mcp` (Settings in the studio shows it with a Copy button).
 2. Press **Connect**. A TaxStreem page opens: sign in with the studio email and password and press **Sign in and allow**. Only people on the studio team (a `profiles` row in The Bridge) can connect.
-3. Add **Envato**'s own connector from Claude's connector directory and sign in to Envato. Envato only lets its listed assistants (Claude among them) license and download, which is why the Envato steps run in Claude and not in the studio.
+3. Add **Envato**'s own connector as a custom connector (Settings → Connectors → Add custom connector) named Envato, with the URL `https://app.envato.com/api/public/v1/mcp`, and sign in to Envato. (The older `https://mcp.envato.com/mcp` only searches.) Envato only lets its listed assistants (Claude among them) license and download, which is why the Envato steps run in Claude and not in the studio.
 4. For Claude Duet: the connectors on the Claude account are available to Duet, so nothing else is needed. Ask it, for example, "Plan a 30-second walkthrough for Lagos pharmacies on filing VAT, and once I approve, produce it and get the music from Envato."
 
 Claude Code: `claude mcp add --transport http taxstreem-motion https://<studio>/mcp`, then `/mcp` to sign in.
