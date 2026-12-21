@@ -176,7 +176,7 @@ export default async (req: Request) => {
         const out = await callTool<{ reply: string; script?: Script }>({ cred, system: scriptSystem, messages, tool: SCRIPT_TOOL as any, maxTokens: 12000 });
         let saved = false;
         if (out.input.script) {
-          const clean = cleanScript(out.input.script, project.format, project.script ?? null);
+          const clean = fillAddedMedia(cleanScript(out.input.script, project.format, project.script ?? null), assets);
           await db.from("motion_projects").update({ script: clean, stage: "script", title: clean.title || project.title }).eq("id", project.id);
           saved = true;
         }
@@ -389,6 +389,29 @@ function cleanPlan(raw: any, project: any, screens: Asset[]): Plan {
     approvedAt: undefined,
     approvedBy: undefined,
   };
+}
+
+/**
+ * Envato files added before the script was written (by the team or their assistant, for the plan's requests) take
+ * the place of the script's matching envato: requests, so nothing is asked for twice.
+ */
+function fillAddedMedia(script: Script, assets: Asset[]): Script {
+  const used = new Set(script.scenes.flatMap((sc) => sc.media ?? []));
+  const added = assets.filter((a) => a.meta?.source === "envato" && typeof a.meta?.fills === "string" && !used.has(a.id));
+  if (!added.length) return script;
+  const kindOf = (req: string) => {
+    const k = req.match(/^envato:(video|clip|photo|image|music|sfx|sound):/i)?.[1]?.toLowerCase() ?? "video";
+    return k === "clip" ? "video" : k === "image" ? "photo" : k === "sound" ? "sfx" : k;
+  };
+  const take = (req: string): string | null => {
+    // the same request first, then a file added for a request of the same kind
+    let i = added.findIndex((a) => a.meta.fills === req);
+    if (i < 0) i = added.findIndex((a) => kindOf(a.meta.fills) === kindOf(req));
+    if (i < 0) return null;
+    const [a] = added.splice(i, 1);
+    return a.id;
+  };
+  return { ...script, scenes: script.scenes.map((sc) => ({ ...sc, media: (sc.media ?? []).map((m) => (/^envato:/i.test(m) ? take(m) ?? m : m)) })) };
 }
 
 /** The plan without the studio's bookkeeping, for the script writer. */
