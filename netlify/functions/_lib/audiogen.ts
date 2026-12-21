@@ -131,12 +131,42 @@ export async function composeMusic(db: SupabaseClient, key: string, o: { project
   return asset;
 }
 
-/** A voice for autopilot: the one the plan names, else the first of The Bridge's cast with a voice, else a library voice. */
+/** An ElevenLabs voice by id or by name (exact, then the start of the name), from the team's voices. */
+export async function findVoice(key: string, wanted: string): Promise<{ id: string; name: string } | null> {
+  const w = wanted.trim();
+  if (!w) return null;
+  const headers = { "xi-api-key": key };
+  try {
+    if (/^[A-Za-z0-9]{20}$/.test(w)) {
+      const res = await fetch(`https://api.elevenlabs.io/v1/voices/${encodeURIComponent(w)}`, { headers });
+      if (res.ok) {
+        const v: any = await res.json();
+        if (v?.voice_id) return { id: v.voice_id, name: v.name ?? w };
+      }
+    }
+    const res = await fetch(`https://api.elevenlabs.io/v2/voices?page_size=50&search=${encodeURIComponent(w)}`, { headers });
+    if (!res.ok) return null;
+    const voices: any[] = ((await res.json()) as any).voices ?? [];
+    const low = w.toLowerCase();
+    const v = voices.find((x) => String(x.name).toLowerCase() === low) ?? voices.find((x) => String(x.name).toLowerCase().startsWith(low));
+    return v ? { id: v.voice_id, name: v.name } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A voice for autopilot: the one the plan names (from the cast or the team's ElevenLabs voices), else the first of The Bridge's cast with a voice, else a library voice. */
 export async function pickVoice(db: SupabaseClient, key: string, wanted?: string): Promise<{ id: string; name: string; settings?: any } | null> {
   const { data: chars } = await db.from("characters").select("data");
   const cast = (chars ?? []).map((r: any) => r.data).filter((c: any) => c?.voice?.voiceId);
   const hit = wanted ? cast.find((c: any) => c.voice.voiceId === wanted || c.name?.toLowerCase() === wanted.toLowerCase()) : null;
-  const c = hit ?? cast[0];
+  if (hit) return { id: hit.voice.voiceId, name: hit.name, settings: hit.voice.settings ?? undefined };
+  // a voice the plan names that isn't in the cast: look it up in the team's ElevenLabs voices
+  if (wanted) {
+    const named = await findVoice(key, wanted);
+    if (named) return named;
+  }
+  const c = cast[0];
   if (c) return { id: c.voice.voiceId, name: c.name, settings: c.voice.settings ?? undefined };
   try {
     const res = await fetch("https://api.elevenlabs.io/v2/voices?page_size=50", { headers: { "xi-api-key": key } });

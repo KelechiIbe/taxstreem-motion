@@ -80,7 +80,7 @@ function planText(p: Plan): string {
     "Story:",
     ...(p.beats ?? []).map((b, i) => `  ${i + 1}. ${b.label} (${b.seconds}s): says ${b.says} | shows ${b.shows}${b.screens?.length ? ` | screens ${b.screens.join(", ")}` : ""}`),
     `Claims: ${(p.claims ?? []).map((c) => `${c.claim} [${c.status}]`).join("; ") || "none"}`,
-    `Voice: ${p.voice?.use ? p.voice.direction || "yes" : "none"}. Music: ${p.music?.source ?? "none"}${p.music?.brief ? `, ${p.music.brief}` : ""}${p.music?.bpm ? `, ${p.music.bpm} BPM` : ""}.`,
+    `Voice: ${p.voice?.use ? `${p.voice.name ? `${p.voice.name}. ` : ""}${p.voice.direction || "yes"}` : "none"}. Music: ${p.music?.source ?? "none"}${p.music?.brief ? `, ${p.music.brief}` : ""}${p.music?.bpm ? `, ${p.music.bpm} BPM` : ""}.`,
     `Media: ${(p.media ?? []).map((m) => `${m.kind} from ${m.source}: ${m.brief}${m.query ? ` (search "${m.query}")` : ""}`).join("; ") || "none beyond the screens"}`,
     p.checks?.length ? `Checks: ${p.checks.map((c) => `${c.ok ? "ok" : "CHECK"} ${c.check}${c.note ? ` (${c.note})` : ""}`).join("; ")}` : "",
     p.needs?.length ? `Needs: ${p.needs.join("; ")}` : "",
@@ -214,10 +214,11 @@ export function registerTools(server: McpServer, ctx: Ctx) {
         title: z.string().max(120).optional(),
         autopilot: z.boolean().optional().describe("Produce on its own once the plan is approved (default true)."),
         presenter: z.string().optional().describe("UGC videos: who presents, by name or cast id (list_cast shows the cast). Defaults to Claude's pick."),
+        voice: z.string().optional().describe("The ElevenLabs voice for the voiceover, by name or voice id, e.g. 'Chinedu'. Defaults to the studio's voice."),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    run("plan_video", ctx, async (a: { kind: VideoTypeId; brief: string; audience?: string; product?: string; platform?: string; format?: Format; template?: string; title?: string; autopilot?: boolean; presenter?: string }) => {
+    run("plan_video", ctx, async (a: { kind: VideoTypeId; brief: string; audience?: string; product?: string; platform?: string; format?: Format; template?: string; title?: string; autopilot?: boolean; presenter?: string; voice?: string }) => {
       const kind = VIDEO_TYPE_BY_ID.get(a.kind)!;
       const format: Format = a.format ?? kind.format;
       const audience = a.audience ?? (kind.campaign ? "everyone" : undefined);
@@ -229,14 +230,14 @@ export function registerTools(server: McpServer, ctx: Ctx) {
         presenter = (cast ?? []).find((m: any) => m.id === a.presenter || String(m.name).toLowerCase() === want || String(m.name).toLowerCase().startsWith(want))?.id;
         if (!presenter) return fail(`"${a.presenter}" isn't in the cast. Call list_cast to see who can present.`);
       }
-      const brief: Brief = { type: kind.id, audience, product, platform: a.platform, goal: a.brief.trim(), autopilot: a.autopilot ?? true, ...(presenter ? { presenter } : {}) };
+      const brief: Brief = { type: kind.id, audience, product, platform: a.platform, goal: a.brief.trim(), autopilot: a.autopilot ?? true, ...(presenter ? { presenter } : {}), ...(a.voice?.trim() ? { voice: a.voice.trim() } : {}) };
       const { data: row, error } = await db
         .from("motion_projects")
         .insert({ title: a.title?.trim() || kind.label, format, stage: "plan", blueprint: a.template ?? kind.blueprint[format], brief })
         .select("id")
         .single();
       if (error) throw new Error(error.message);
-      await start(ctx, { projectId: row.id, kind: "plan", text: a.brief.trim() });
+      await start(ctx, { projectId: row.id, kind: "plan", text: a.voice?.trim() ? `${a.brief.trim()}\n\nVoiceover voice: ${a.voice.trim()}.` : a.brief.trim() });
       return text(`Planning "${a.title?.trim() || kind.label}" (video id ${row.id}). The plan takes about a minute: call get_video with this id, then show the person the plan. ${link(ctx, row.id)}`);
     }),
   );
