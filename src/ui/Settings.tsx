@@ -36,6 +36,7 @@ export function Settings({ me }: { me: Me }) {
             </div>
           ))}
         </section>
+        <Knowledge admin={me.role === "admin"} />
         <section className="panel stack" style={{ marginTop: 16 }}>
           <h2 style={{ margin: 0 }}>How it works</h2>
           <p className="small" style={{ margin: 0 }}>
@@ -132,5 +133,73 @@ function WorkspaceRow({ st, admin, onSaved }: { st?: { set: boolean; last4: stri
       )}
       {msg && <div className="small">{msg}</div>}
     </div>
+  );
+}
+
+type Doc = { slug: string; title: string; body: string; stages: string[]; updated_at: string };
+const STAGE_LABEL: Record<string, string> = { plan: "plans", script: "scripts", build: "builds", review: "reviews" };
+
+/** The knowledge base Claude reads when it plans, writes, builds and reviews: claims, audiences, the campaign and more. */
+function Knowledge({ admin }: { admin: boolean }) {
+  const [docs, setDocs] = useState<Doc[] | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const load = async () => {
+    const { data, error } = await sb.from("motion_knowledge").select("slug, title, body, stages, updated_at").order("sort");
+    if (error) setMsg(error.message);
+    else setDocs(data as Doc[]);
+  };
+  useEffect(() => {
+    load();
+  }, []);
+  const edit = (d: Doc) => {
+    setOpen(open === d.slug ? null : d.slug);
+    setDraft(d.body);
+    setMsg(null);
+  };
+  const save = async (d: Doc) => {
+    setBusy(true);
+    setMsg(null);
+    const { error } = await sb.from("motion_knowledge").update({ body: draft }).eq("slug", d.slug);
+    setBusy(false);
+    if (error) return setMsg(error.message);
+    setMsg(`Saved. Claude reads the new version from its next task.`);
+    await load();
+  };
+  return (
+    <section className="panel stack" style={{ marginTop: 16 }}>
+      <h2 style={{ margin: 0 }}>What Claude knows about TaxStreem</h2>
+      <p className="muted small" style={{ margin: 0 }}>
+        Claude reads these when it plans, writes, builds and reviews a video. They come from the feature inventory, the ICP framing and the Manual Has Expired plan, and they're kept here rather than in the code because they're internal. {admin ? "Update them when a feature ships or a claim changes." : "Only admins can change them."}
+      </p>
+      {docs === null && !msg && <p className="muted small">Loading…</p>}
+      {docs?.map((d) => (
+        <div key={d.slug} className="keyrow">
+          <div>
+            <strong>{d.title}</strong>
+            <div className="muted small">
+              Read for {d.stages.map((s) => STAGE_LABEL[s] ?? s).join(", ")} · {Math.round(d.body.length / 1000)}k characters · updated {new Date(d.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+            </div>
+          </div>
+          <div className="row wrap">
+            <button className="btn small" onClick={() => edit(d)}>{open === d.slug ? "Close" : admin ? "View or edit" : "View"}</button>
+          </div>
+          {open === d.slug && (
+            <div className="stack">
+              <textarea className="code" value={draft} readOnly={!admin} onChange={(e) => setDraft(e.target.value)} />
+              {admin && (
+                <div className="row">
+                  <button className="btn primary small" disabled={busy || draft === d.body} onClick={() => save(d)}>Save</button>
+                  <button className="btn ghost small" disabled={busy} onClick={() => setDraft(d.body)}>Undo changes</button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      ))}
+      {msg && <div className="small">{msg}</div>}
+    </section>
   );
 }

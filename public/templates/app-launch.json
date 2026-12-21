@@ -15,7 +15,7 @@
    "props": {
     "mode": "type",
     "lines": [
-     "Taxes have always looked the *same*"
+     "Tax has always looked the *same*"
     ]
    }
   },
@@ -42,7 +42,7 @@
     ],
     "chips": [
      {
-      "text": "VAT filed",
+      "text": "Books kept",
       "icon": "circle-check"
      },
      {
@@ -51,8 +51,8 @@
       "icon": "calendar-clock"
      },
      {
-      "text": "PAYE ready",
-      "icon": "users"
+      "text": "WHT tracked",
+      "icon": "percent"
      }
     ]
    },
@@ -100,7 +100,7 @@
     "tilt": "right",
     "chips": [
      {
-      "text": "Return filed",
+      "text": "Ready to file",
       "icon": "circle-check"
      }
     ]
@@ -121,11 +121,11 @@
      },
      {
       "media": "mobile",
-      "label": "PAYE"
+      "label": "WHT"
      },
      {
       "media": "mobile",
-      "label": "WHT"
+      "label": "CIT"
      }
     ]
    },
@@ -136,13 +136,300 @@
    "type": "cta",
    "duration": 3,
    "props": {
-    "headline": "Download TaxStreem Today",
+    "headline": "Your Books, Kept For You",
     "highlight": [
-     "Today"
+     "You"
     ],
-    "cta": "Get the app"
+    "cta": "Start free"
    },
    "transition": "star"
   }
- ]
+ ],
+ "library": {
+  "assets": {
+   "business/iphone/business-cit": "business/iphone/business-cit",
+   "business/iphone/business-home": "business/iphone/business-home",
+   "business/iphone/business-inventory-insights": "business/iphone/business-inventory-insights",
+   "business/iphone/business-till": "business/iphone/business-till",
+   "business/iphone/business-till--cart": "business/iphone/business-till--cart",
+   "business/iphone/business-vat": "business/iphone/business-vat",
+   "business/iphone/business-vat#full": "business/iphone/business-vat#full",
+   "business/iphone/business-wht": "business/iphone/business-wht"
+  },
+  "spec": {
+   "version": 1,
+   "title": "App Launch sample",
+   "format": "9:16",
+   "look": "corporate",
+   "scenes": [
+    {
+     "id": "old",
+     "type": "sentence",
+     "duration": 3,
+     "props": {
+      "mode": "type",
+      "lines": [
+       "Tax has always looked the *same*"
+      ]
+     }
+    },
+    {
+     "id": "icon",
+     "type": "cta",
+     "duration": 2.2,
+     "props": {
+      "headline": "TaxStreem",
+      "cta": "New app"
+     },
+     "transition": "through"
+    },
+    {
+     "id": "hero",
+     "type": "flow",
+     "duration": 6.4,
+     "props": {
+      "screens": [
+       {
+        "image": "business/iphone/business-home"
+       }
+      ],
+      "steps": [
+       {
+        "at": 0.6,
+        "do": "assemble",
+        "caption": "Your business, *in your pocket*",
+        "parts": [
+         {
+          "x": 0.0462,
+          "y": 0.0877,
+          "w": 0.9077,
+          "h": 0.1552
+         },
+         {
+          "x": 0.0462,
+          "y": 0.2642,
+          "w": 0.2849,
+          "h": 0.0379
+         },
+         {
+          "x": 0.7689,
+          "y": 0.2571,
+          "w": 0.185,
+          "h": 0.0521
+         },
+         {
+          "x": 0.0462,
+          "y": 0.3187,
+          "w": 0.4,
+          "h": 0.1232
+         },
+         {
+          "x": 0.4718,
+          "y": 0.3187,
+          "w": 0.4,
+          "h": 0.1232
+         },
+         {
+          "x": 0.8974,
+          "y": 0.3187,
+          "w": 0.1026,
+          "h": 0.1232
+         },
+         {
+          "x": 0.8396,
+          "y": 0.4941,
+          "w": 0.1143,
+          "h": 0.0521
+         },
+         {
+          "x": 0.0462,
+          "y": 0.5557,
+          "w": 0.9077,
+          "h": 0.2734
+         },
+         {
+          "x": 0.0462,
+          "y": 0.8433,
+          "w": 0.9077,
+          "h": 0.0806
+         }
+        ]
+       },
+       {
+        "at": 2.6,
+        "do": "count",
+        "value": 28435719,
+        "prefix": "₦",
+        "caption": "Every naira, *counted*",
+        "box": {
+         "x": 0.0462,
+         "y": 0.0877,
+         "w": 0.9077,
+         "h": 0.1552
+        }
+       },
+       {
+        "at": 4.5,
+        "do": "point",
+        "label": "Atlas asks, you answer",
+        "box": {
+         "x": 0.0462,
+         "y": 0.5557,
+         "w": 0.9077,
+         "h": 0.2734
+        }
+       }
+      ]
+     },
+     "transition": "push"
+    },
+    {
+     "id": "wall",
+     "type": "wall",
+     "duration": 3.6,
+     "props": {
+      "layout": "wall",
+      "portraitCards": true,
+      "items": [
+       "business/iphone/business-home",
+       "business/iphone/business-vat",
+       "business/iphone/business-till",
+       "business/iphone/business-inventory-insights"
+      ],
+      "title": "Books, Stock And Tax In One App"
+     },
+     "theme": "dark",
+     "transition": "blob"
+    },
+    {
+     "id": "intuitive",
+     "type": "flow",
+     "duration": 4.6,
+     "props": {
+      "screens": [
+       {
+        "image": "business/iphone/business-till"
+       },
+       {
+        "image": "business/iphone/business-till--cart"
+       }
+      ],
+      "steps": [
+       {
+        "at": 0.9,
+        "do": "click",
+        "caption": "*Intuitive.*",
+        "box": {
+         "x": 0.0462,
+         "y": 0.2322,
+         "w": 0.2855,
+         "h": 0.1768
+        }
+       },
+       {
+        "at": 1.2,
+        "do": "go",
+        "to": "business/iphone/business-till--cart",
+        "via": "fade"
+       },
+       {
+        "at": 2.6,
+        "do": "point",
+        "label": "Charge in one tap",
+        "box": {
+         "x": 0.6487,
+         "y": 0.8164,
+         "w": 0.2872,
+         "h": 0.0616
+        }
+       }
+      ]
+     },
+     "transition": "push"
+    },
+    {
+     "id": "automatic",
+     "type": "flow",
+     "duration": 5.4,
+     "props": {
+      "screens": [
+       {
+        "image": "business/iphone/business-vat#full"
+       }
+      ],
+      "steps": [
+       {
+        "at": 0.7,
+        "do": "count",
+        "value": 541281,
+        "decimals": 2,
+        "prefix": "₦",
+        "caption": "*Automatic.*",
+        "box": {
+         "x": 0.0462,
+         "y": 0.0568,
+         "w": 0.9077,
+         "h": 0.1994
+        }
+       },
+       {
+        "at": 2.6,
+        "do": "scroll",
+        "to": 0.5
+       },
+       {
+        "at": 3.9,
+        "do": "point",
+        "label": "Filed on Rev360",
+        "box": {
+         "x": 0.1333,
+         "y": 0.6911,
+         "w": 0.3611,
+         "h": 0.0114
+        }
+       }
+      ]
+     },
+     "transition": "push"
+    },
+    {
+     "id": "carousel",
+     "type": "wall",
+     "duration": 4,
+     "props": {
+      "layout": "carousel",
+      "portraitCards": true,
+      "items": [
+       {
+        "media": "business/iphone/business-vat",
+        "label": "VAT"
+       },
+       {
+        "media": "business/iphone/business-wht",
+        "label": "WHT"
+       },
+       {
+        "media": "business/iphone/business-cit",
+        "label": "CIT"
+       }
+      ]
+     },
+     "transition": "through"
+    },
+    {
+     "id": "get",
+     "type": "cta",
+     "duration": 3,
+     "props": {
+      "headline": "Your Books, Kept For You",
+      "highlight": [
+       "You"
+      ],
+      "cta": "Start free"
+     },
+     "transition": "star"
+    }
+   ]
+  }
+ }
 }

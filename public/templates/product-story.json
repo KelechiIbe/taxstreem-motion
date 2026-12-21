@@ -21,7 +21,7 @@
       "at": 0.15
      },
      {
-      "text": "filed *itself*?",
+      "text": "*worked itself out*?",
       "at": 1.7
      }
     ]
@@ -46,11 +46,11 @@
    "props": {
     "mode": "rotate",
     "lines": [
-     "Meet your {chip:+ File} *accountant*"
+     "Meet your {chip:+ File} *bookkeeper*"
     ],
     "words": [
-     "bookkeeper",
-     "tax team"
+     "tax desk",
+     "filing robot"
     ]
    },
    "transition": "star"
@@ -124,7 +124,7 @@
    "props": {
     "mode": "type",
     "lines": [
-     "Now it files *itself*."
+     "You approve. *We file.*"
     ]
    },
    "theme": "dark",
@@ -135,10 +135,10 @@
    "type": "stat",
    "duration": 3.2,
    "props": {
-    "value": 4812,
-    "label": "VAT returns filed in October",
-    "kicker": "Last month",
-    "badge": "0 late"
+    "value": 21,
+    "label": "The day VAT is due, every month",
+    "kicker": "Every month",
+    "badge": "Ready before it"
    },
    "transition": "push"
   },
@@ -168,14 +168,411 @@
    "type": "cta",
    "duration": 3,
    "props": {
-    "headline": "Taxes, On Autopilot",
+    "headline": "Your Taxes, Handled",
     "highlight": [
-     "Autopilot"
+     "Handled"
     ],
     "cta": "Start free",
     "click": true
    },
    "transition": "mark"
   }
- ]
+ ],
+ "library": {
+  "assets": {
+   "business/desktop/business-home": "business/desktop/business-home",
+   "business/desktop/business-vat": "business/desktop/business-vat",
+   "business/desktop/business-vat#full": "business/desktop/business-vat#full",
+   "business/desktop/business-vat--nrs-layout": "business/desktop/business-vat--nrs-layout"
+  },
+  "spec": {
+   "version": 1,
+   "title": "Product Story sample",
+   "format": "16:9",
+   "look": "taxstreem",
+   "scenes": [
+    {
+     "id": "hook",
+     "type": "sentence",
+     "duration": 3.6,
+     "props": {
+      "mode": "dolly",
+      "sparkles": true,
+      "lines": [
+       {
+        "text": "What if your *VAT*",
+        "at": 0.15
+       },
+       {
+        "text": "*worked itself out*?",
+        "at": 1.7
+       }
+      ]
+     }
+    },
+    {
+     "id": "problem",
+     "type": "sentence",
+     "duration": 3,
+     "props": {
+      "mode": "select",
+      "lines": [
+       "Manual. Late. *Risky.*"
+      ]
+     },
+     "transition": "push"
+    },
+    {
+     "id": "meet",
+     "type": "sentence",
+     "duration": 3.2,
+     "props": {
+      "mode": "rotate",
+      "lines": [
+       "Meet your {chip:+ File} *bookkeeper*"
+      ],
+      "words": [
+       "tax desk",
+       "filing robot"
+      ]
+     },
+     "transition": "star"
+    },
+    {
+     "id": "moment1",
+     "type": "flow",
+     "duration": 8.6,
+     "props": {
+      "screens": [
+       {
+        "image": "business/desktop/business-home",
+        "url": "app.taxstreem.com/home"
+       },
+       {
+        "image": "business/desktop/business-vat",
+        "url": "app.taxstreem.com/tax/vat"
+       }
+      ],
+      "steps": [
+       {
+        "at": 0.6,
+        "do": "assemble",
+        "caption": "Your business, *one* screen",
+        "parts": [
+         {
+          "x": 0.2056,
+          "y": 0.0222,
+          "w": 0.0507,
+          "h": 0.0344
+         },
+         {
+          "x": 0.2056,
+          "y": 0.1333,
+          "w": 0.2238,
+          "h": 0.04
+         },
+         {
+          "x": 0.478,
+          "y": 0.1544,
+          "w": 0.0831,
+          "h": 0.0467
+         },
+         {
+          "x": 0.5666,
+          "y": 0.1544,
+          "w": 0.0756,
+          "h": 0.0467
+         },
+         {
+          "x": 0.6478,
+          "y": 0.1544,
+          "w": 0.0991,
+          "h": 0.0467
+         },
+         {
+          "x": 0.7524,
+          "y": 0.1544,
+          "w": 0.1048,
+          "h": 0.0467
+         },
+         {
+          "x": 0.8628,
+          "y": 0.1544,
+          "w": 0.115,
+          "h": 0.0467
+         },
+         {
+          "x": 0.2056,
+          "y": 0.2278,
+          "w": 0.7722,
+          "h": 0.04
+         },
+         {
+          "x": 0.2056,
+          "y": 0.2944,
+          "w": 0.1467,
+          "h": 0.1711
+         },
+         {
+          "x": 0.3619,
+          "y": 0.2944,
+          "w": 0.1467,
+          "h": 0.1711
+         },
+         {
+          "x": 0.5183,
+          "y": 0.2944,
+          "w": 0.1467,
+          "h": 0.1711
+         },
+         {
+          "x": 0.6747,
+          "y": 0.2944,
+          "w": 0.1467,
+          "h": 0.1711
+         },
+         {
+          "x": 0.8311,
+          "y": 0.2944,
+          "w": 0.1467,
+          "h": 0.1711
+         },
+         {
+          "x": 0.2056,
+          "y": 0.4922,
+          "w": 0.4981,
+          "h": 0.3852
+         },
+         {
+          "x": 0.7148,
+          "y": 0.4922,
+          "w": 0.263,
+          "h": 0.3491
+         },
+         {
+          "x": 0.2222,
+          "y": 0.8774,
+          "w": 0.1896,
+          "h": 0.0244
+         },
+         {
+          "x": 0.2056,
+          "y": 0.9041,
+          "w": 0.4981,
+          "h": 0.0959
+         },
+         {
+          "x": 0.7148,
+          "y": 0.9041,
+          "w": 0.263,
+          "h": 0.0959
+         }
+        ]
+       },
+       {
+        "at": 2.7,
+        "do": "count",
+        "value": 1033240,
+        "prefix": "₦",
+        "caption": "VAT worked out *as you sell*",
+        "box": {
+         "x": 0.8311,
+         "y": 0.2944,
+         "w": 0.1467,
+         "h": 0.1711
+        }
+       },
+       {
+        "at": 4.8,
+        "do": "click",
+        "box": {
+         "x": 0.8311,
+         "y": 0.2944,
+         "w": 0.1467,
+         "h": 0.1711
+        }
+       },
+       {
+        "at": 5.1,
+        "do": "go",
+        "to": "business/desktop/business-vat",
+        "via": "push"
+       },
+       {
+        "at": 5.65,
+        "do": "count",
+        "value": 541281,
+        "decimals": 2,
+        "prefix": "₦",
+        "caption": "November's return, *ready*",
+        "box": {
+         "x": 0.2056,
+         "y": 0.1111,
+         "w": 0.4981,
+         "h": 0.3744
+        }
+       }
+      ],
+      "kicker": "Home"
+     },
+     "transition": "push"
+    },
+    {
+     "id": "moment2",
+     "type": "flow",
+     "duration": 7.6,
+     "props": {
+      "screens": [
+       {
+        "image": "business/desktop/business-vat",
+        "url": "app.taxstreem.com/tax/vat"
+       },
+       {
+        "image": "business/desktop/business-vat--nrs-layout",
+        "url": "app.taxstreem.com/tax/vat"
+       }
+      ],
+      "steps": [
+       {
+        "at": 1.3,
+        "do": "click",
+        "caption": "Laid out *the NRS way*",
+        "box": {
+         "x": 0.3185,
+         "y": 0.4144,
+         "w": 0.1737,
+         "h": 0.0433
+        }
+       },
+       {
+        "at": 1.6,
+        "do": "go",
+        "to": "business/desktop/business-vat--nrs-layout",
+        "via": "grow",
+        "box": {
+         "x": 0.215,
+         "y": 0.027,
+         "w": 0.569,
+         "h": 0.973
+        }
+       },
+       {
+        "at": 2.9,
+        "do": "point",
+        "label": "Ties to your books",
+        "caption": "Checked against *your books*",
+        "box": {
+         "x": 0.5487,
+         "y": 0.2239,
+         "w": 0.2193,
+         "h": 0.2667
+        }
+       },
+       {
+        "at": 5.1,
+        "do": "lift",
+        "label": "Flux files on Rev360",
+        "caption": "You approve. *We file.*",
+        "box": {
+         "x": 0.2319,
+         "y": 0.7173,
+         "w": 0.5361,
+         "h": 0.2827
+        }
+       }
+      ],
+      "kicker": "VAT returns"
+     },
+     "transition": "through"
+    },
+    {
+     "id": "turn",
+     "type": "sentence",
+     "duration": 2.8,
+     "props": {
+      "mode": "type",
+      "lines": [
+       "Filed on *Rev360*."
+      ]
+     },
+     "theme": "dark",
+     "transition": "cut"
+    },
+    {
+     "id": "proof",
+     "type": "flow",
+     "duration": 5.2,
+     "props": {
+      "screens": [
+       {
+        "image": "business/desktop/business-vat#full",
+        "url": "app.taxstreem.com/tax/vat"
+       }
+      ],
+      "steps": [
+       {
+        "at": 0.6,
+        "do": "scroll",
+        "caption": "Every month, *on record*",
+        "box": {
+         "x": 0.2215,
+         "y": 0.5354,
+         "w": 0.7403,
+         "h": 0.3219
+        }
+       },
+       {
+        "at": 2.2,
+        "do": "point",
+        "label": "Filed and paid",
+        "box": {
+         "x": 0.7542,
+         "y": 0.6734,
+         "w": 0.0978,
+         "h": 0.0205
+        }
+       }
+      ],
+      "camera": false
+     },
+     "transition": "push"
+    },
+    {
+     "id": "payoff",
+     "type": "sentence",
+     "duration": 3.4,
+     "props": {
+      "mode": "brackets",
+      "squeeze": true,
+      "lines": [
+       {
+        "text": "Every receipt becomes",
+        "at": 0.15
+       },
+       {
+        "text": "*a filed return*",
+        "at": 1.3
+       }
+      ]
+     },
+     "theme": "blue",
+     "transition": "through"
+    },
+    {
+     "id": "close",
+     "type": "cta",
+     "duration": 3,
+     "props": {
+      "headline": "Your Taxes, Handled",
+      "highlight": [
+       "Handled"
+      ],
+      "cta": "Start free",
+      "click": true
+     },
+     "transition": "mark"
+    }
+   ]
+  }
+ }
 }

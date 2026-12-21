@@ -42,7 +42,7 @@
       "effect": "scan"
      },
      {
-      "text": "File it.",
+      "text": "Approve it.",
       "effect": "stamp"
      },
      {
@@ -62,7 +62,7 @@
     "image": "mobile",
     "chips": [
      {
-      "text": "VAT filed",
+      "text": "Ready to file",
       "icon": "circle-check"
      }
     ]
@@ -100,7 +100,7 @@
    "props": {
     "mode": "type",
     "lines": [
-     "Your first return is *free*."
+     "Manual has *expired*."
     ]
    },
    "transition": "cut"
@@ -115,5 +115,165 @@
    },
    "transition": "mark"
   }
- ]
+ ],
+ "library": {
+  "assets": {
+   "business/iphone/business-vat": "business/iphone/business-vat"
+  },
+  "spec": {
+   "version": 1,
+   "title": "Verb Reel sample",
+   "format": "9:16",
+   "look": "keynote",
+   "scenes": [
+    {
+     "id": "open",
+     "type": "sentence",
+     "duration": 2,
+     "props": {
+      "mode": "assemble",
+      "lines": [
+       "TaxStreem"
+      ]
+     }
+    },
+    {
+     "id": "promise",
+     "type": "sentence",
+     "duration": 2.2,
+     "props": {
+      "mode": "build",
+      "lines": [
+       "One app. *Every tax.*"
+      ]
+     },
+     "transition": "cut"
+    },
+    {
+     "id": "verbs1",
+     "type": "verbs",
+     "duration": 3.6,
+     "props": {
+      "items": [
+       {
+        "text": "Track it.",
+        "effect": "scan"
+       },
+       {
+        "text": "Approve it.",
+        "effect": "stamp"
+       },
+       {
+        "text": "File ₦541,281",
+        "effect": "count"
+       }
+      ]
+     },
+     "transition": "cut"
+    },
+    {
+     "id": "flash",
+     "type": "flow",
+     "duration": 3.6,
+     "props": {
+      "screens": [
+       {
+        "image": "business/iphone/business-vat"
+       }
+      ],
+      "steps": [
+       {
+        "at": 0.35,
+        "do": "assemble",
+        "parts": [
+         {
+          "x": 0.0462,
+          "y": 0,
+          "w": 0.9077,
+          "h": 0.1256
+         },
+         {
+          "x": 0.0462,
+          "y": 0.1422,
+          "w": 0.9077,
+          "h": 0.4988
+         },
+         {
+          "x": 0.0462,
+          "y": 0.66,
+          "w": 0.9077,
+          "h": 0.3081
+         }
+        ]
+       },
+       {
+        "at": 1.9,
+        "do": "click",
+        "caption": "One tap",
+        "box": {
+         "x": 0.0949,
+         "y": 0.5036,
+         "w": 0.8103,
+         "h": 0.0616
+        }
+       },
+       {
+        "at": 2.2,
+        "do": "toast",
+        "text": "Sent for filing"
+       }
+      ],
+      "camera": false
+     },
+     "transition": "cut"
+    },
+    {
+     "id": "verbs2",
+     "type": "verbs",
+     "duration": 3.6,
+     "props": {
+      "items": [
+       {
+        "text": "Remind me.",
+        "effect": "type"
+       },
+       {
+        "text": "Scrap the spreadsheets.",
+        "effect": "drop",
+        "size": "l"
+       },
+       {
+        "text": "Relax.",
+        "effect": "glow",
+        "accent": true
+       }
+      ]
+     },
+     "transition": "cut"
+    },
+    {
+     "id": "offer",
+     "type": "sentence",
+     "duration": 2.6,
+     "props": {
+      "mode": "type",
+      "lines": [
+       "Manual has *expired*."
+      ]
+     },
+     "transition": "cut"
+    },
+    {
+     "id": "logo",
+     "type": "cta",
+     "duration": 2.4,
+     "props": {
+      "headline": "TaxStreem",
+      "cta": "Get started"
+     },
+     "transition": "mark"
+    }
+   ]
+  }
+ }
 }

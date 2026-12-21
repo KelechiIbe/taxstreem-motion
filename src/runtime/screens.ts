@@ -36,7 +36,21 @@ export interface ScreenMeta {
   labels?: string;
   business?: string;
   elements?: number;
+  /** Long pages also come as one tall picture of the whole page, for scrolling through it. */
+  full?: { path: string; width: number; height: number; elements?: number };
 }
+
+/** The labels file beside each library screen: its parts, the text on it, and the parts of its full page. */
+export interface ScreenLabels {
+  key: string;
+  elements: ScreenElement[];
+  text?: string;
+  full?: { width: number; height: number; elements: ScreenElement[] };
+}
+
+/** Where the library's own files live in storage: the guide, the sheet of every screen and the full manifest. */
+export const LIBRARY_DIR = "motion/library/screens";
+export const LIBRARY_FILES = { guide: `${LIBRARY_DIR}/_library/README.md`, sheet: `${LIBRARY_DIR}/_library/screens.csv`, manifest: `${LIBRARY_DIR}/_library/manifest.json` };
 
 export const DEVICE_LABEL: Record<ScreenDevice, string> = { desktop: "Desktop", iphone: "iPhone", android: "Android phone", tablet: "Tablet" };
 export const DEVICES: ScreenDevice[] = ["desktop", "iphone", "android", "tablet"];
@@ -126,9 +140,85 @@ export function keyElements(list: ScreenElement[], n = 18): ScreenElement[] {
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /** One screen, as Claude reads it: what it is, its size, its address and where the parts that matter are. */
-export function describeScreen(id: string, m: ScreenMeta, elements?: ScreenElement[]): string {
-  const head = `- "${id}" · ${screenTitle(m)} · ${m.width}×${m.height} · url ${m.url.replace(/^https?:\/\//, "")}\n  ${m.caption}`;
-  if (!elements?.length) return head;
-  const parts = keyElements(elements).map((e) => `    ${e.kind} "${e.label}" x ${r3(e.box.x)} y ${r3(e.box.y)} w ${r3(e.box.w)} h ${r3(e.box.h)}`);
-  return `${head}\n  parts (fractions of the image):\n${parts.join("\n")}`;
+export function describeScreen(id: string, m: ScreenMeta, elements?: ScreenElement[], fullElements?: ScreenElement[]): string {
+  const full = m.full ? ` · full page "${id}#full" ${m.full.width}×${m.full.height}` : "";
+  const head = `- "${id}" · ${screenTitle(m)} · ${m.width}×${m.height}${full} · url ${m.url.replace(/^https?:\/\//, "")}\n  ${m.caption}`;
+  const line = (e: ScreenElement) => `    ${e.kind} "${e.label}" x ${r3(e.box.x)} y ${r3(e.box.y)} w ${r3(e.box.w)} h ${r3(e.box.h)}`;
+  let out = head;
+  if (elements?.length) out += `\n  parts (fractions of the image):\n${keyElements(elements).map(line).join("\n")}`;
+  if (fullElements?.length) out += `\n  parts of the full page (fractions of the full page):\n${keyElements(fullElements, 24).map(line).join("\n")}`;
+  return out;
+}
+
+// ---------------------------------------------------------------- flow steps aimed by label
+
+const PART_KINDS = new Set(["heading", "button", "panel", "chart", "row", "tab", "input", "link"]);
+
+/** The parts a screen builds itself from: its headings, cards, panels, charts and rows (not the side bar or top bar). */
+export function semanticParts(elements: ScreenElement[], max = 18): Box[] {
+  const list = elements.filter((e) => PART_KINDS.has(e.kind) && e.box.w * e.box.h > 0.0006 && e.box.w < 0.98).map((e) => e.box);
+  const inside = (a: Box, b: Box) => a !== b && a.x >= b.x - 0.003 && a.y >= b.y - 0.003 && a.x + a.w <= b.x + b.w + 0.003 && a.y + a.h <= b.y + b.h + 0.003;
+  let keep = list.filter((a, i) => !list.some((b, j) => inside(a, b) && !(inside(b, a) && j > i)));
+  if (keep.length > max) keep = [...keep].sort((a, b) => b.w * b.h - a.w * a.h).slice(0, max);
+  const r = (v: number) => Math.round(v * 10000) / 10000;
+  return keep.sort((a, b) => Math.round(a.y * 24) - Math.round(b.y * 24) || a.x - b.x).map((b) => ({ x: r(b.x), y: r(b.y), w: r(b.w), h: r(b.h) }));
+}
+
+const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9₦.%]+/g, " ").trim();
+
+/** The element a step names: exact label first, then one that starts with it, then one that contains it. */
+export function findElement(elements: ScreenElement[], label: string, prefer: string[] = []): ScreenElement | undefined {
+  const q = norm(label);
+  if (!q) return undefined;
+  const rank = (e: ScreenElement) => (prefer.includes(e.kind) ? 0 : e.kind === "navigation" ? 2 : 1);
+  for (const test of [(l: string) => l === q, (l: string) => l.startsWith(q), (l: string) => l.includes(q)]) {
+    const hits = elements.filter((e) => test(norm(e.label))).sort((a, b) => rank(a) - rank(b));
+    if (hits.length) return hits[0];
+  }
+  return undefined;
+}
+
+const PREFER: Record<string, string[]> = { click: ["button", "tab", "link", "row"], type: ["input"], count: ["button", "panel", "heading"], point: ["panel", "chart", "button"], lift: ["panel", "chart", "row", "button"], scroll: ["panel", "heading", "row"] };
+
+/**
+ * Fills in flow steps that name a part instead of giving its box ("target": "File November"), and
+ * assemble steps without parts, from the screens' labels. A screen id ending in #full uses the labels
+ * of its full page. Returns notes for targets it couldn't find.
+ */
+export function resolveFlowTargets(spec: { scenes?: { id: string; type: string; props?: any }[] }, labelsFor: (id: string) => ScreenLabels | undefined): string[] {
+  const notes: string[] = [];
+  for (const sc of spec.scenes ?? []) {
+    if (sc.type !== "flow" || !sc.props) continue;
+    const screens: string[] = (Array.isArray(sc.props.screens) ? sc.props.screens : sc.props.image ? [sc.props.image] : []).map((v: any) =>
+      typeof v === "string" ? v : String(v?.image ?? v?.media ?? v?.id ?? ""),
+    );
+    const elementsOf = (id: string): ScreenElement[] | undefined => {
+      const full = /#full$/.test(id);
+      const l = labelsFor(full ? id.slice(0, -5) : id);
+      return l ? (full ? l.full?.elements : l.elements) : undefined;
+    };
+    const steps = (Array.isArray(sc.props.steps) ? sc.props.steps : []).map((st: any, i: number) => ({ st, i }));
+    steps.sort((a: any, b: any) => (Number(a.st?.at) || 0) - (Number(b.st?.at) || 0) || a.i - b.i);
+    let cur = 0;
+    for (const { st } of steps) {
+      if (!st || typeof st !== "object") continue;
+      const kind = String(st.do ?? st.kind ?? "");
+      if (kind === "go") {
+        const to = typeof st.to === "number" ? st.to : screens.indexOf(String(st.to ?? st.screen ?? ""));
+        if (to >= 0 && to < screens.length) cur = to;
+      }
+      const els = elementsOf(screens[cur] ?? "");
+      if (kind === "assemble" && !Array.isArray(st.parts) && els?.length) st.parts = semanticParts(els);
+      const target = typeof st.target === "string" ? st.target : "";
+      if (!target || st.box) continue;
+      if (!els) {
+        notes.push(`Scene "${sc.id}": "${target}" can't be found because screen ${cur + 1} has no labels; give the step a box.`);
+        continue;
+      }
+      const hit = findElement(els, target, PREFER[kind] ?? []);
+      if (hit) st.box = { ...hit.box };
+      else notes.push(`Scene "${sc.id}": no part called "${target}" on screen ${cur + 1}.`);
+    }
+  }
+  return notes;
 }

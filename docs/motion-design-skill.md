@@ -48,6 +48,8 @@ This is what the studio's Claude follows when it writes scripts and builds video
 | A card lifts out of a recognisable screen (registered decomposition) | `flow` step `lift` with a label |
 | A side panel slides in / a pop-up grows from the button / page push | `flow` step `go` with `via` `sheet`, `grow` or `push` |
 | A confirmation lands ("Payment recorded") | `flow` step `toast` |
+| A screen builds itself: cards, rows and charts rise into place in reading order | `flow` step `assemble` (parts from the screen's labels, or found in the picture) |
+| A long page glides down inside the device to the part that matters | `flow` step `scroll` on a full page (`"<id>#full"`) |
 
 ## Templates
 
@@ -180,6 +182,10 @@ Real TaxStreem screens come alive: taps press real buttons, totals roll up, pane
 Transitions: push between beats, mark into the close; inside a journey the screens change with sheet, grow or push. Avoid: clicks that change nothing; figures that aren't on the screen; captions that describe the cursor; more than two journeys; phone and desktop screens in the same journey.
 
 ## Product journeys (flow): rules and numbers
+
+- **Build, then act.** When the screen itself is part of the message (a dashboard, a return, a list), open with `assemble` at 0.5-0.8s: the parts rise in reading order over about 1.5s while the side bar and top bar wait, and any figure that will roll rides inside its card. Leave 1.6s before the first action.
+- **Long pages scroll.** Library screens with a full page can be used as `"<id>#full"`. `scroll` glides the page to `to` (0 top, 1 bottom) or to a part in about 1.2s; a step aimed at a part below the fold scrolls there by itself first.
+- **Aim by label.** On library screens a step can name a part (`target: "File November"`) instead of giving its box; the studio fills the box in from the labels before the video is checked.
 
 Distilled from three open motion-design skills, then rebuilt for this engine:
 

@@ -179,5 +179,268 @@
    },
    "transition": "star"
   }
- ]
+ ],
+ "library": {
+  "assets": {
+   "business/desktop/business-home": "business/desktop/business-home"
+  },
+  "spec": {
+   "version": 1,
+   "title": "Hype Montage sample",
+   "format": "16:9",
+   "look": "editorial",
+   "theme": "dark",
+   "scenes": [
+    {
+     "id": "m1",
+     "type": "media",
+     "duration": 1.4,
+     "props": {
+      "media": "p-night",
+      "grade": "mono",
+      "headline": "The fastest businesses",
+      "highlight": [
+       "fastest"
+      ],
+      "position": "center",
+      "overlay": "dark"
+     }
+    },
+    {
+     "id": "m2",
+     "type": "media",
+     "duration": 1.1,
+     "props": {
+      "media": "p-speed",
+      "grade": "mono",
+      "headline": "don't wait.",
+      "highlight": [
+       "wait."
+      ],
+      "position": "center",
+      "overlay": "dark"
+     },
+     "transition": "cut"
+    },
+    {
+     "id": "m3",
+     "type": "media",
+     "duration": 1.1,
+     "props": {
+      "media": "p-market",
+      "grade": "mono",
+      "headline": "They move.",
+      "highlight": [
+       "move."
+      ],
+      "position": "center",
+      "overlay": "dark"
+     },
+     "transition": "cut"
+    },
+    {
+     "id": "m4",
+     "type": "media",
+     "duration": 1.1,
+     "props": {
+      "media": "p-skyline",
+      "grade": "mono",
+      "headline": "They grow.",
+      "highlight": [
+       "grow."
+      ],
+      "position": "center",
+      "overlay": "dark"
+     },
+     "transition": "cut"
+    },
+    {
+     "id": "m5",
+     "type": "media",
+     "duration": 1.2,
+     "props": {
+      "media": "p-naira",
+      "grade": "mono",
+      "headline": "They pay on time.",
+      "highlight": [
+       "time."
+      ],
+      "position": "center",
+      "overlay": "dark"
+     },
+     "transition": "cut"
+    },
+    {
+     "id": "brand",
+     "type": "title",
+     "duration": 2.2,
+     "props": {
+      "logo": true,
+      "headline": "TaxStreem"
+     },
+     "theme": "blue",
+     "transition": "mark"
+    },
+    {
+     "id": "product",
+     "type": "flow",
+     "duration": 3.6,
+     "props": {
+      "screens": [
+       {
+        "image": "business/desktop/business-home",
+        "url": "app.taxstreem.com/home"
+       }
+      ],
+      "steps": [
+       {
+        "at": 0.3,
+        "do": "assemble",
+        "caption": "*Instant.* Accurate. On time.",
+        "parts": [
+         {
+          "x": 0.2056,
+          "y": 0.0222,
+          "w": 0.0507,
+          "h": 0.0344
+         },
+         {
+          "x": 0.2056,
+          "y": 0.1333,
+          "w": 0.2238,
+          "h": 0.04
+         },
+         {
+          "x": 0.478,
+          "y": 0.1544,
+          "w": 0.0831,
+          "h": 0.0467
+         },
+         {
+          "x": 0.5666,
+          "y": 0.1544,
+          "w": 0.0756,
+          "h": 0.0467
+         },
+         {
+          "x": 0.6478,
+          "y": 0.1544,
+          "w": 0.0991,
+          "h": 0.0467
+         },
+         {
+          "x": 0.7524,
+          "y": 0.1544,
+          "w": 0.1048,
+          "h": 0.0467
+         },
+         {
+          "x": 0.8628,
+          "y": 0.1544,
+          "w": 0.115,
+          "h": 0.0467
+         },
+         {
+          "x": 0.2056,
+          "y": 0.2278,
+          "w": 0.7722,
+          "h": 0.04
+         },
+         {
+          "x": 0.2056,
+          "y": 0.2944,
+          "w": 0.1467,
+          "h": 0.1711
+         },
+         {
+          "x": 0.3619,
+          "y": 0.2944,
+          "w": 0.1467,
+          "h": 0.1711
+         },
+         {
+          "x": 0.5183,
+          "y": 0.2944,
+          "w": 0.1467,
+          "h": 0.1711
+         },
+         {
+          "x": 0.6747,
+          "y": 0.2944,
+          "w": 0.1467,
+          "h": 0.1711
+         },
+         {
+          "x": 0.8311,
+          "y": 0.2944,
+          "w": 0.1467,
+          "h": 0.1711
+         },
+         {
+          "x": 0.2056,
+          "y": 0.4922,
+          "w": 0.4981,
+          "h": 0.3852
+         },
+         {
+          "x": 0.7148,
+          "y": 0.4922,
+          "w": 0.263,
+          "h": 0.3491
+         },
+         {
+          "x": 0.2222,
+          "y": 0.8774,
+          "w": 0.1896,
+          "h": 0.0244
+         },
+         {
+          "x": 0.2056,
+          "y": 0.9041,
+          "w": 0.4981,
+          "h": 0.0959
+         },
+         {
+          "x": 0.7148,
+          "y": 0.9041,
+          "w": 0.263,
+          "h": 0.0959
+         }
+        ]
+       }
+      ],
+      "camera": false,
+      "title": ""
+     },
+     "transition": "cut"
+    },
+    {
+     "id": "line",
+     "type": "sentence",
+     "duration": 2.8,
+     "props": {
+      "mode": "build",
+      "size": "l",
+      "lines": [
+       "All the power. *Zero friction.*"
+      ]
+     },
+     "transition": "cut"
+    },
+    {
+     "id": "end",
+     "type": "cta",
+     "duration": 3,
+     "props": {
+      "headline": "Taxes At The Speed Of Business",
+      "highlight": [
+       "Speed"
+      ],
+      "cta": "Start free"
+     },
+     "transition": "star"
+    }
+   ]
+  }
+ }
 }

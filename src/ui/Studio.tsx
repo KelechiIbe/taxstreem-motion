@@ -20,6 +20,7 @@ import { ScriptEditor } from "./ScriptEditor";
 import { TemplatePreview } from "./Templates";
 import { ScreensModal } from "./Screens";
 import { isScreen } from "../runtime/screens";
+import { mediaAsset } from "../lib/screens";
 
 export interface ProjectRow {
   id: string;
@@ -182,7 +183,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   // the product screens library sits beside the team library; only the screens this video uses show in its panels
   const screens = useMemo(() => assets.filter((a) => isScreen(a.meta)), [assets]);
   const inUse = useMemo(
-    () => new Set<string>([...(spec ? mediaIds(spec) : []), ...(project?.script?.scenes ?? []).flatMap((s) => s.media ?? []), ...pendingAttach]),
+    () => new Set<string>([...(spec ? mediaIds(spec) : []), ...(project?.script?.scenes ?? []).flatMap((s) => s.media ?? []), ...pendingAttach].map((id) => id.replace(/#full$/, ""))),
     [spec, project?.script, pendingAttach],
   );
   const ownAssets = useMemo(() => assets.filter((a) => !isScreen(a.meta) || inUse.has(a.id)), [assets, inUse]);
@@ -199,12 +200,12 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       // hand the renderer every image and clip this spec uses
       const wanted = mediaIds(spec);
       for (const s of spec.scenes) if (s.type === "custom" && typeof s.props?.code === "string") for (const a of assets) if ((a.kind === "image" || a.kind === "video") && s.props.code.includes(a.id)) wanted.add(a.id);
-      const imgs = [...wanted].filter((id) => byId.get(id)?.kind === "image" && !renderer.hasImage(id));
+      const imgs = [...wanted].filter((id) => mediaAsset(id, byId)?.kind === "image" && !renderer.hasImage(id));
       const clips = [...wanted].filter((id) => byId.get(id)?.kind === "video" && !renderer.hasVideo(id));
       if (imgs.length || clips.length) setStage(clips.length ? "Loading clips" : "Loading images");
       if (imgs.length) {
         const out: Record<string, ImageBitmap> = {};
-        await Promise.all(imgs.map(async (id) => (out[id] = await bitmapFor(byId.get(id)!).catch(() => null as any))));
+        await Promise.all(imgs.map(async (id) => (out[id] = await bitmapFor(mediaAsset(id, byId)!).catch(() => null as any))));
         Object.keys(out).forEach((k) => !out[k] && delete out[k]);
         renderer.sendImages(out, tRef.current);
       }
@@ -370,7 +371,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   };
 
   const idsFor = () => ({
-    imageIds: new Set(assets.filter((a) => a.kind === "image").map((a) => a.id)),
+    imageIds: new Set(assets.filter((a) => a.kind === "image").flatMap((a) => (a.meta?.full ? [a.id, `${a.id}#full`] : [a.id]))),
     videoIds: new Set(assets.filter((a) => a.kind === "video").map((a) => a.id)),
     audioIds: new Set(assets.filter((a) => a.kind === "audio" || a.kind === "voice").map((a) => a.id)),
     format: project!.format,

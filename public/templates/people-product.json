@@ -44,14 +44,14 @@
     "frame": "card",
     "side": "left",
     "kicker": "Ada's VAT",
-    "title": "Filed While She Works",
+    "title": "Sales In, Tax Worked Out",
     "highlight": [
-     "Filed"
+     "Tax"
     ],
     "bullets": [
-     "Receipts read for her",
-     "VAT worked out",
-     "Return filed on time"
+     "Every sale in the books",
+     "VAT worked out as she sells",
+     "She approves, TaxStreem files"
     ]
    },
    "transition": "through"
@@ -111,11 +111,11 @@
     "mode": "build",
     "lines": [
      {
-      "text": "Need PAYE *too*?",
+      "text": "And the *VAT*?",
       "at": 0.15
      },
      {
-      "text": "We've got that.",
+      "text": "Already worked out.",
       "at": 1.5
      }
     ]
@@ -136,16 +136,16 @@
       "icon": "receipt"
      },
      {
-      "label": "PAYE",
-      "icon": "users"
-     },
-     {
       "label": "WHT",
       "icon": "percent"
+     },
+     {
+      "label": "CIT",
+      "icon": "landmark"
      }
     ],
-    "selected": 1,
-    "result": "PAYE added"
+    "selected": 0,
+    "result": "VAT ready to file"
    },
    "transition": "push"
   },
@@ -176,5 +176,319 @@
    },
    "transition": "star"
   }
- ]
+ ],
+ "library": {
+  "assets": {
+   "business/desktop/business-till": "business/desktop/business-till",
+   "business/desktop/business-till--cart": "business/desktop/business-till--cart",
+   "business/desktop/business-vat": "business/desktop/business-vat"
+  },
+  "spec": {
+   "version": 1,
+   "title": "People + Product sample",
+   "format": "16:9",
+   "look": "taxstreem",
+   "scenes": [
+    {
+     "id": "person",
+     "type": "media",
+     "duration": 3,
+     "props": {
+      "media": "p-pharmacy",
+      "kicker": "Lagos",
+      "headline": "Ada Runs A Pharmacy",
+      "highlight": [
+       "Pharmacy"
+      ],
+      "position": "bottom",
+      "close": {
+       "x": 0.5,
+       "y": 0.5,
+       "zoom": 1.4
+      }
+     }
+    },
+    {
+     "id": "tool",
+     "type": "split",
+     "duration": 4,
+     "props": {
+      "media": "p-pharmacy",
+      "frame": "card",
+      "side": "left",
+      "kicker": "Ada's shop",
+      "title": "Sales In, Tax Worked Out",
+      "highlight": [
+       "Tax"
+      ],
+      "bullets": [
+       "Every sale in the books",
+       "VAT worked out as she sells",
+       "She approves, TaxStreem files"
+      ]
+     },
+     "transition": "through"
+    },
+    {
+     "id": "promise",
+     "type": "sentence",
+     "duration": 3,
+     "props": {
+      "mode": "type",
+      "lines": [
+       "I'll show you how in *30 seconds*"
+      ]
+     },
+     "transition": "push"
+    },
+    {
+     "id": "demo",
+     "type": "flow",
+     "duration": 7.6,
+     "props": {
+      "screens": [
+       {
+        "image": "business/desktop/business-till",
+        "url": "app.taxstreem.com/sell/till"
+       },
+       {
+        "image": "business/desktop/business-till--cart",
+        "url": "app.taxstreem.com/sell/till"
+       }
+      ],
+      "steps": [
+       {
+        "at": 0.6,
+        "do": "assemble",
+        "caption": "Her till, *on any screen*",
+        "parts": [
+         {
+          "x": 0.2056,
+          "y": 0.0222,
+          "w": 0.0254,
+          "h": 0.0344
+         },
+         {
+          "x": 0.2056,
+          "y": 0.1111,
+          "w": 0.0493,
+          "h": 0.0378
+         },
+         {
+          "x": 0.2604,
+          "y": 0.1122,
+          "w": 0.2109,
+          "h": 0.0356
+         },
+         {
+          "x": 0.4769,
+          "y": 0.1122,
+          "w": 0.0836,
+          "h": 0.0356
+         },
+         {
+          "x": 0.2056,
+          "y": 0.1711,
+          "w": 0.4684,
+          "h": 0.4611
+         },
+         {
+          "x": 0.685,
+          "y": 0.1711,
+          "w": 0.2927,
+          "h": 0.5533
+         },
+         {
+          "x": 0.8533,
+          "y": 0.9211,
+          "w": 0.1009,
+          "h": 0.0556
+         },
+         {
+          "x": 0.9542,
+          "y": 0.9211,
+          "w": 0.0313,
+          "h": 0.0556
+         }
+        ]
+       },
+       {
+        "at": 2.6,
+        "do": "click",
+        "caption": "Tap to *sell*",
+        "box": {
+         "x": 0.2201,
+         "y": 0.4144,
+         "w": 0.1056,
+         "h": 0.0589
+        }
+       },
+       {
+        "at": 2.9,
+        "do": "go",
+        "to": "business/desktop/business-till--cart",
+        "via": "fade"
+       },
+       {
+        "at": 3.9,
+        "do": "count",
+        "value": 1150,
+        "decimals": 2,
+        "prefix": "₦",
+        "box": {
+         "x": 0.6996,
+         "y": 0.6478,
+         "w": 0.2636,
+         "h": 0.0533
+        }
+       },
+       {
+        "at": 5.6,
+        "do": "click",
+        "caption": "In the books *by itself*",
+        "box": {
+         "x": 0.6996,
+         "y": 0.6478,
+         "w": 0.2636,
+         "h": 0.0533
+        }
+       },
+       {
+        "at": 6,
+        "do": "toast",
+        "text": "Sale recorded"
+       }
+      ],
+      "kicker": "Till"
+     },
+     "transition": "push"
+    },
+    {
+     "id": "question",
+     "type": "sentence",
+     "duration": 3,
+     "props": {
+      "mode": "build",
+      "lines": [
+       {
+        "text": "And the *VAT*?",
+        "at": 0.15
+       },
+       {
+        "text": "Already worked out.",
+        "at": 1.5
+       }
+      ]
+     },
+     "theme": "blue",
+     "transition": "through"
+    },
+    {
+     "id": "choice",
+     "type": "flow",
+     "duration": 5.6,
+     "props": {
+      "screens": [
+       {
+        "image": "business/desktop/business-vat",
+        "url": "app.taxstreem.com/tax/vat"
+       }
+      ],
+      "steps": [
+       {
+        "at": 0.6,
+        "do": "assemble",
+        "parts": [
+         {
+          "x": 0.2056,
+          "y": 0.0222,
+          "w": 0.101,
+          "h": 0.0344
+         },
+         {
+          "x": 0.2056,
+          "y": 0.1111,
+          "w": 0.4981,
+          "h": 0.3744
+         },
+         {
+          "x": 0.7148,
+          "y": 0.1111,
+          "w": 0.263,
+          "h": 0.3744
+         },
+         {
+          "x": 0.2056,
+          "y": 0.5033,
+          "w": 0.7722,
+          "h": 0.4967
+         },
+         {
+          "x": 0.9542,
+          "y": 0.9211,
+          "w": 0.0313,
+          "h": 0.0556
+         }
+        ]
+       },
+       {
+        "at": 2.2,
+        "do": "count",
+        "value": 541281,
+        "decimals": 2,
+        "prefix": "₦",
+        "caption": "Ready to *approve*",
+        "box": {
+         "x": 0.2056,
+         "y": 0.1111,
+         "w": 0.4981,
+         "h": 0.3744
+        }
+       },
+       {
+        "at": 4,
+        "do": "point",
+        "label": "One tap to file",
+        "box": {
+         "x": 0.2229,
+         "y": 0.4156,
+         "w": 0.0901,
+         "h": 0.0411
+        }
+       }
+      ],
+      "kicker": "VAT returns"
+     },
+     "transition": "push"
+    },
+    {
+     "id": "shop",
+     "type": "media",
+     "duration": 2.4,
+     "props": {
+      "media": "p-shop",
+      "headline": "Built For Nigerian Business",
+      "highlight": [
+       "Nigerian"
+      ],
+      "position": "bottom"
+     },
+     "transition": "through"
+    },
+    {
+     "id": "close",
+     "type": "cta",
+     "duration": 3,
+     "props": {
+      "headline": "Try TaxStreem Free",
+      "highlight": [
+       "Free"
+      ],
+      "cta": "Try free"
+     },
+     "transition": "star"
+    }
+   ]
+  }
+ }
 }
