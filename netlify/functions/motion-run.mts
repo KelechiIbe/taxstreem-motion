@@ -7,7 +7,9 @@ import { env } from "./_lib/http";
 import { getClaude, getKey } from "./_lib/keys";
 import { BLUEPRINT_BY_ID, blueprintGuide, blueprintMenu } from "../../src/runtime/blueprints";
 import { callTool, MODEL, type Block, type Msg } from "./_lib/claude";
-import { GENERATE_SYSTEM, REVIEW_SYSTEM, REVIEW_TOOL, SCRIPT_SYSTEM, SCRIPT_TOOL, UPDATE_TOOL } from "./_lib/prompts";
+import { GENERATE_SYSTEM, PLAN_SYSTEM, PLAN_TOOL, REVIEW_SYSTEM, REVIEW_TOOL, SCRIPT_SYSTEM, SCRIPT_TOOL, UPDATE_TOOL } from "./_lib/prompts";
+import { AUDIENCE_BY_ID, VIDEO_TYPE_BY_ID, typeGuide, typeMenu, type Brief, type Plan } from "../../src/runtime/videotypes";
+import { composeMusic, makeVoiceover, pickVoice } from "./_lib/audiogen";
 import { knowledgeBlock, loadKnowledge, withKnowledge } from "./_lib/knowledge";
 import { generateImage, importStock, pexelsSearch, storeAsset, youtubeLinks, youtubeRef, type StoredAsset } from "./_lib/media";
 import { checkSpec } from "../../src/runtime/validate";
@@ -64,6 +66,20 @@ export default async (req: Request) => {
       return;
     }
 
+    // ---------------------------------------------------------- autopilot: hand the approved plan to the script writer
+    if (job.kind === "produce") {
+      if (!project.plan?.approvedAt) throw new Error("Approve the plan first.");
+      await update({ status: "running", message: "Starting production" });
+      const { data: m } = await db
+        .from("motion_messages")
+        .insert({ project_id: project.id, role: "user", content: "Write the script from the approved plan.", data: { autopilot: true, by: "Autopilot", script: true } })
+        .select("id")
+        .single();
+      const next = await dispatch(req, db, project.id, "script", { text: "Write the script from the approved plan.", autopilot: true, messageId: m?.id ?? null, attachments: [] });
+      await update({ status: "done", message: "Writing the script", result: { next } });
+      return;
+    }
+
     // ---------------------------------------------------------- Claude jobs
     await update({ status: "running", message: job.kind === "review" ? "Looking at the rendered frames" : job.kind === "script" ? `Writing with ${MODEL()}` : `Designing with ${MODEL()}` });
     const cred = await getClaude(db);
@@ -80,12 +96,50 @@ export default async (req: Request) => {
       format: project.format as Format,
     });
 
+    if (job.kind === "plan") {
+      await update({ message: "Planning the video" });
+      const { data: msgs } = await db.from("motion_messages").select("role, content, data, id").eq("project_id", project.id).order("id", { ascending: false }).limit(14);
+      const history = (msgs ?? []).reverse();
+      const brief: Brief = project.brief ?? {};
+      const kind = brief.type ? VIDEO_TYPE_BY_ID.get(brief.type) : undefined;
+      const aud = brief.audience ? AUDIENCE_BY_ID.get(brief.audience) : undefined;
+      const docs = await documentBlocks(db, assets, project.id);
+      const screens = assets.filter((a) => isScreen(a.meta));
+      const context = [
+        `Brief: ${kind ? kind.label : "the team hasn't picked a kind of video"}; audience: ${aud ? aud.label : "not picked"}; product: ${brief.product || "not picked"}; platform: ${brief.platform || "not given"}; format asked for: ${project.format}.`,
+        brief.goal ? `What the team wants:\n${brief.goal}` : "",
+        kind ? typeGuide(kind, project.format as Format) : `Kinds of video:\n${typeMenu()}`,
+        `The screens library has ${screens.length} screens; the knowledge base's screens map lists them by product, area and key.`,
+        `The team's own files on this video:\n${describeAssets(assets.filter((a) => a.project_id === project.id)) || "(none)"}`,
+        project.plan ? `Current plan (revision ${project.plan.revision ?? 1}${project.plan.approvedAt ? ", approved" : ""}):\n${JSON.stringify(project.plan)}` : "There is no plan yet: write the first one.",
+        `Today is ${new Date().toISOString().slice(0, 10)}.`,
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+      const out = await callTool<{ reply: string; plan?: Plan }>({ cred, system: withKnowledge(PLAN_SYSTEM, knowledgeBlock(kb, "plan")), messages: toMessages(history, context, docs), tool: PLAN_TOOL as any, maxTokens: 12000 });
+      let saved = false;
+      if (out.input.plan) {
+        const plan = cleanPlan(out.input.plan, project, screens);
+        const fields: Record<string, unknown> = { plan, title: plan.title || project.title, blueprint: plan.blueprint || project.blueprint };
+        if (!project.spec?.scenes?.length && !project.script) fields.stage = "plan";
+        if (plan.format && plan.format !== project.format && !project.spec?.scenes?.length) fields.format = plan.format;
+        await db.from("motion_projects").update(fields).eq("id", project.id);
+        saved = true;
+      }
+      await db.from("motion_messages").insert({ project_id: project.id, role: "assistant", content: out.input.reply || "Done.", data: { plan: saved, model: MODEL(), usage: out.usage } });
+      await update({ status: "done", message: saved ? "Plan ready" : "Answered", result: { plan: saved, usage: out.usage } });
+      return;
+    }
+
     if (job.kind === "generate" || job.kind === "script") {
       const isScript = job.kind === "script";
       const fromScript = !!job.input?.fromScript;
       const { data: msgs } = await db.from("motion_messages").select("role, content, data, id").eq("project_id", project.id).order("id", { ascending: false }).limit(18);
       const history = (msgs ?? []).reverse();
-      const attachIds: string[] = job.input?.attachments ?? [];
+      const plan: Plan | null = project.plan?.approvedAt ? project.plan : null;
+      // the approved plan's screens come attached, so their parts are listed for the script and the build
+      const planScreens = plan ? planScreenIds(plan, assets) : [];
+      const attachIds: string[] = [...(job.input?.attachments ?? []), ...planScreens];
       const latestText = String(job.input?.text ?? "");
       const script: Script | null = project.script ?? null;
       const screenFind = await screenContext(db, assets, project, attachIds, `${latestText}\n${history.filter((m) => m.role === "user").slice(-3).map((m) => m.content).join("\n")}\n${script ? `${script.title} ${script.idea} ${script.scenes.map((sc) => `${sc.onScreen} ${sc.visual}`).join(" ")}` : ""}`);
@@ -96,6 +150,10 @@ export default async (req: Request) => {
       const bp = script?.blueprint || project.blueprint || null;
       const context = [
         `Project format: ${project.format}. Title: ${project.title}.`,
+        ...(job.input?.sound?.voice || job.input?.sound?.music
+          ? [`Autopilot made this video's sound:${job.input.sound.voice ? ` the voiceover "${job.input.sound.voice}" (word timings; set audio.voice to it, captions on, and cut scenes where its sentences start)` : ""}${job.input.sound.music ? `${job.input.sound.voice ? ";" : ""} music "${job.input.sound.music}" composed to the script's length (set audio.music to it)` : ""}.`]
+          : []),
+        ...(plan ? [`APPROVED PLAN (revision ${plan.revision ?? 1}):\n${JSON.stringify(stripPlan(plan))}`, ...(VIDEO_TYPE_BY_ID.get(plan.type) ? [typeGuide(VIDEO_TYPE_BY_ID.get(plan.type)!, project.format as Format)] : [])] : []),
         bp ? blueprintGuide(bp) : `The team hasn't picked a video template. Templates:\n${blueprintMenu()}`,
         `Pexels stock is ${pexelsOn ? "on: stock: requests in a spec are fetched automatically" : "off: don't use stock: requests; ask for envato: files in the script instead"}.`,
         ...(waiting.length && !isScript ? [`Envato files the script asks for that haven't been added yet (build those scenes without them): ${waiting.join("; ")}.`] : []),
@@ -123,6 +181,21 @@ export default async (req: Request) => {
           saved = true;
         }
         await db.from("motion_messages").insert({ project_id: project.id, role: "assistant", content: out.input.reply || "Done.", data: { script: saved, model: MODEL(), usage: out.usage } });
+        if (job.input?.autopilot && saved) {
+          await update({ message: "Script ready: making the sound" });
+          const { data: fresh } = await db.from("motion_projects").select("*").eq("id", project.id).single();
+          const sound = await autopilotSound(db, fresh, (m) => update({ message: m }));
+          const script = { ...fresh.script, approvedAt: new Date().toISOString(), approvedBy: "Autopilot" };
+          await db.from("motion_projects").update({ script }).eq("id", project.id);
+          const { data: m } = await db
+            .from("motion_messages")
+            .insert({ project_id: project.id, role: "user", content: "Build the video from the approved script.", data: { autopilot: true, by: "Autopilot", fromScript: true, sound } })
+            .select("id")
+            .single();
+          const next = await dispatch(req, db, project.id, "generate", { text: "Build the video from the approved script.", fromScript: true, autopilot: true, sound: { voice: sound.voice, music: sound.music }, messageId: m?.id ?? null, attachments: [] });
+          await update({ status: "done", message: "Script ready: building", result: { script: saved, usage: out.usage, next, sound } });
+          return;
+        }
         await update({ status: "done", message: saved ? "Script ready" : "Answered", result: { script: saved, usage: out.usage } });
         return;
       }
@@ -168,10 +241,29 @@ export default async (req: Request) => {
         notes = [...checked.notes, ...fetched.notes, ...aimed];
         const spec = checked.spec;
         if (out.input.title) spec.title = String(out.input.title).slice(0, 120);
+        // autopilot's own sound always reaches the video, even if the draft forgot it
+        const sound = job.input?.sound as { voice?: string; music?: string } | undefined;
+        if (sound?.voice || sound?.music) {
+          spec.audio = { ...(spec.audio ?? {}) };
+          if (sound.voice && !spec.audio.voice) {
+            spec.audio.voice = sound.voice;
+            spec.captions = { ...(spec.captions ?? {}), enabled: true } as any;
+          }
+          if (sound.music && !spec.audio.music) spec.audio = { ...spec.audio, music: sound.music, musicVolume: spec.audio.voice ? 0.3 : 0.85 };
+        }
         saved = await saveVersion(db, project, spec, fromScript ? "script" : "ai", fromScript ? "Built from the script" : firstLine(job.input?.text) || "Claude edit");
         if (fromScript || project.stage !== "video") await db.from("motion_projects").update({ stage: "video" }).eq("id", project.id);
       }
       await db.from("motion_messages").insert({ project_id: project.id, role: "assistant", content: out.input.reply || "Done.", data: { version: saved, notes, model: MODEL(), usage } });
+      if (job.input?.autopilot && saved) {
+        const waiting = (project.script?.scenes ?? []).flatMap((sc: ScriptScene) => (sc.media ?? []).filter((x) => /^envato:/i.test(x)));
+        await db.from("motion_messages").insert({
+          project_id: project.id,
+          role: "assistant",
+          content: `Autopilot finished: version ${saved} is ready to watch. When it opens, Claude looks at the rendered frames and fixes what it can.${waiting.length ? ` ${waiting.length} Envato ${waiting.length === 1 ? "item is" : "items are"} still to add; the scenes play without them until then.` : ""} Export makes the MP4s.`,
+          data: { autopilot: "done", version: saved },
+        });
+      }
       await update({ status: "done", message: saved ? `Version ${saved} ready` : "Answered", result: { version: saved, usage } });
       return;
     }
@@ -251,6 +343,108 @@ async function aimFlowSteps(db: SupabaseClient, spec: VideoSpec, assets: Asset[]
     if (l) labels.set(id, l);
   }
   return resolveFlowTargets(spec as any, (id) => labels.get(id));
+}
+
+// ------------------------------------------------------------------ plans and autopilot
+
+/** Starts the next background task as the same signed-in member. */
+async function dispatch(req: Request, db: SupabaseClient, projectId: string, kind: string, input: Record<string, unknown>): Promise<string> {
+  const { data: job, error } = await db.from("motion_jobs").insert({ project_id: projectId, kind, status: "queued", message: kind === "script" ? "Writing the script" : "Designing", input: { projectId, kind, ...input } }).select("id").single();
+  if (error) throw new Error(error.message);
+  const res = await fetch(`${new URL(req.url).origin}/.netlify/functions/motion-run`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: req.headers.get("authorization") ?? "" },
+    body: JSON.stringify({ jobId: job.id }),
+  });
+  if (res.status >= 400) {
+    await db.from("motion_jobs").update({ status: "error", message: `Couldn't start the next step (${res.status}).` }).eq("id", job.id);
+    throw new Error("Couldn't start the next step of production.");
+  }
+  return job.id;
+}
+
+/** The plan as Claude returned it, tidied: lengths add up, unknown screens become needs, the revision counts up. */
+function cleanPlan(raw: any, project: any, screens: Asset[]): Plan {
+  const keys = new Set(screens.map((a) => String(a.meta?.key)));
+  const fulls = new Set(screens.filter((a) => a.meta?.full).map((a) => String(a.meta?.key)));
+  const known = (k: string) => (k.endsWith("#full") ? fulls.has(k.slice(0, -5)) : keys.has(k));
+  const needs: string[] = Array.isArray(raw.needs) ? raw.needs.map(String).filter(Boolean) : [];
+  const beats = (Array.isArray(raw.beats) ? raw.beats : []).map((b: any) => {
+    const list = (Array.isArray(b?.screens) ? b.screens : []).map(String);
+    for (const k of list.filter((k: string) => !known(k))) needs.push(`The screen "${k}" isn't in the library; the beat "${b?.label}" needs another screen or an upload.`);
+    return { label: String(b?.label ?? ""), seconds: Number(b?.seconds) || 3, says: String(b?.says ?? ""), shows: String(b?.shows ?? ""), screens: list.filter(known) };
+  });
+  const prev: Plan | null = project.plan ?? null;
+  return {
+    ...raw,
+    beats,
+    seconds: Math.round(beats.reduce((n: number, b: any) => n + b.seconds, 0) * 10) / 10 || Number(raw.seconds) || 30,
+    media: Array.isArray(raw.media) ? raw.media : [],
+    claims: Array.isArray(raw.claims) ? raw.claims : [],
+    checks: Array.isArray(raw.checks) ? raw.checks : [],
+    voice: raw.voice ?? { use: false },
+    music: raw.music ?? { source: "none" },
+    needs: [...new Set(needs)],
+    revision: (prev?.revision ?? 0) + 1,
+    approvedAt: undefined,
+    approvedBy: undefined,
+  };
+}
+
+/** The plan without the studio's bookkeeping, for the script writer. */
+function stripPlan(p: Plan) {
+  const { approvedAt: _a, approvedBy: _b, revision: _r, ...rest } = p;
+  return rest;
+}
+
+/** Asset ids of the library screens an approved plan names (a full page attaches its screen). */
+function planScreenIds(plan: Plan, assets: Asset[]): string[] {
+  const byKey = new Map(assets.filter((a) => isScreen(a.meta)).map((a) => [String(a.meta.key), a.id] as const));
+  const ids = new Set<string>();
+  for (const b of plan.beats ?? []) for (const k of b.screens ?? []) {
+    const id = byKey.get(k.replace(/#full$/, ""));
+    if (id) ids.add(id);
+  }
+  return [...ids].slice(0, 10);
+}
+
+/** Autopilot's sound: the voiceover from the script and music composed to length, when the plan asks and ElevenLabs is set up. */
+async function autopilotSound(db: SupabaseClient, project: any, say: (m: string) => unknown): Promise<{ voice?: string; music?: string; notes: string[] }> {
+  const plan: Plan | null = project.plan ?? null;
+  const out: { voice?: string; music?: string; notes: string[] } = { notes: [] };
+  if (!plan) return out;
+  const key = await getKey(db, "elevenlabs").catch(() => "");
+  const script: Script | null = project.script ?? null;
+  const wantsVoice = plan.voice?.use && !!script?.scenes?.some((sc) => sc.vo?.trim());
+  const wantsMusic = plan.music?.source === "elevenlabs";
+  if ((wantsVoice || wantsMusic) && !key) {
+    out.notes.push("ElevenLabs isn't set up, so there's no generated voiceover or music.");
+    return out;
+  }
+  if (wantsVoice && script) {
+    try {
+      await say("Recording the voiceover");
+      const v = await pickVoice(db, key);
+      if (!v) throw new Error("no voice available");
+      const text = script.scenes.map((sc) => sc.vo?.trim()).filter(Boolean).join(" ");
+      const a = await makeVoiceover(db, key, { projectId: project.id, text, voiceId: v.id, voiceName: v.name, settings: v.settings });
+      out.voice = a.id;
+    } catch (e) {
+      out.notes.push(`The voiceover failed: ${(e as Error).message}`);
+    }
+  }
+  if (wantsMusic) {
+    try {
+      await say("Composing the music");
+      const length = (script?.length ?? plan.seconds ?? 30) + 2;
+      const prompt = [plan.music.brief || "Calm modern electronic", plan.music.bpm ? `${plan.music.bpm} BPM` : "", "instrumental, no vocals, for a short product video, clean ending"].filter(Boolean).join(", ");
+      const a = await composeMusic(db, key, { projectId: project.id, prompt, seconds: length });
+      out.music = a.id;
+    } catch (e) {
+      out.notes.push(`The music failed: ${(e as Error).message}`);
+    }
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------ what Claude sees

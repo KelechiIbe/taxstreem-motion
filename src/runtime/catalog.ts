@@ -40,6 +40,20 @@ export const CATALOG: TemplateDoc[] = [
     seconds: [4, 8],
   },
   {
+    name: "obituary",
+    use: "Manual Has Expired: an obituary poster for a manual habit (the paper ledger, the receipts box, the Excel VAT schedule, the trip to the tax office), printed in TaxStreem's colours with a black-and-white portrait, the habit's dates and an epitaph; an EXPIRED stamp slams onto it and the campaign line lands. Mock the habit, never a person.",
+    props: `name: the habit, Title Case ("The Paper Ledger"). dates?: "1960 – 2026". epitaph?: one wry line ("Survived by receipts nobody could find."). kicker?: default "In loving memory of". media?: a photo or clip of the habit (shown in black and white in an oval frame); without it, icon?: an icon name for the portrait (file-spreadsheet, receipt, book-open, files, landmark...). stamp?: default "Expired". stampAt?: seconds (default about half the scene). line?: default "Manual has expired." (keep it word for word). signoff?: default "TaxStreem files it.". In 16:9 the line sits beside the poster; in 9:16 and 1:1 it is printed on it.`,
+    example: { name: "The Paper Ledger", dates: "1960 – 2026", epitaph: "Survived by receipts nobody could find.", icon: "book-open" },
+    seconds: [5, 8],
+  },
+  {
+    name: "versus",
+    use: "Manual vs TaxStreem: a split screen (stacked in 9:16). The manual side runs slowly in black and white while its steps pile up; the TaxStreem side ticks its steps off in colour; then the manual side fades back and takes an EXPIRED stamp. Times appear only when the team supplies real recordings.",
+    props: `kicker?, title?, highlight?. left: {label?: default "Manual", media?: photo or clip of the manual way, items: 2-5 short steps ("Match bank alerts by hand", "Rebuild the VAT schedule"), time?: the real time it took, e.g. "3h 40m"}. right: {label?: default "TaxStreem", media?: a screenshot or clip of the same task in TaxStreem, items: 2-5 steps, time?}. verdictAt?: seconds when the manual side is stamped (default about two thirds in). stamp?: default "Expired".`,
+    example: { title: "Same Month, Two Ways", left: { items: ["Match bank alerts by hand", "Rebuild the VAT schedule", "Queue to file"] }, right: { items: ["Bank lines matched", "VAT worked out", "You approve, it files"] } },
+    seconds: [6, 10],
+  },
+  {
     name: "flow",
     use: "A user journey across real product screens: the main way to show TaxStreem working. The cursor (a fingertip on phone screens) presses real buttons cut out of the screenshot, text types into real fields, figures on the screen roll up and land on their real value, cards lift out of the page, a whole screen can build itself from its parts (cards, rows and charts rising into place), a full-page picture scrolls inside the device, confirmations slide in, and the next screen arrives as a side sheet, a pop-up growing from the clicked button, a page push or a dissolve. The camera follows each step (wide, in on the action, wide again when the screen changes) and a caption beside or above the frame swaps with each step. Use flow whenever a scene shows someone using the product; use screenshot for a single look at one screen.",
     props: `screens: 1-4 asset ids of screenshots from the same device, in the order they appear (or {image, url} to set each browser bar); the first shows at the start. A library screen with a full page can use "<id>#full" (the whole page, taller than the device): it scrolls. frame?: "browser" | "phone" | "none" (auto: phone for tall screens). url?: browser bar text (default app.taxstreem.com). kicker?: short label above the captions. title?: headline shown until the first caption. camera?: false keeps the whole scene wide.

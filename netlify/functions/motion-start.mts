@@ -3,7 +3,7 @@ import { body, handle, HttpError, json } from "./_lib/http";
 import { requireUser } from "./_lib/db";
 import { getClaude, getKey } from "./_lib/keys";
 
-type Kind = "generate" | "review" | "script" | "import" | "imagegen";
+type Kind = "generate" | "review" | "script" | "import" | "imagegen" | "plan" | "produce";
 
 interface StartBody {
   projectId: string;
@@ -23,8 +23,8 @@ interface StartBody {
   library?: boolean;
 }
 
-const KINDS: Kind[] = ["generate", "review", "script", "import", "imagegen"];
-const LABELS: Record<Kind, string> = { generate: "Designing", review: "Reviewing frames", script: "Writing the script", import: "Importing stock", imagegen: "Making the image" };
+const KINDS: Kind[] = ["generate", "review", "script", "import", "imagegen", "plan", "produce"];
+const LABELS: Record<Kind, string> = { generate: "Designing", review: "Reviewing frames", script: "Writing the script", import: "Importing stock", imagegen: "Making the image", plan: "Planning the video", produce: "Starting production" };
 
 export default handle(async (req) => {
   if (req.method !== "POST") throw new HttpError(405, "POST only");
@@ -38,9 +38,19 @@ export default handle(async (req) => {
   else await getClaude(me.db);
   if (b.kind === "imagegen" && !String(b.prompt ?? "").trim()) throw new HttpError(400, "Describe the image first.");
   if (b.kind === "import" && !b.item) throw new HttpError(400, "Pick something to import.");
-  const { data: project } = await me.db.from("motion_projects").select("id").eq("id", b.projectId).maybeSingle();
+  const { data: project } = await me.db.from("motion_projects").select("id, plan").eq("id", b.projectId).maybeSingle();
   if (!project) throw new HttpError(404, "Video not found");
+  if (b.kind === "produce" && !project.plan?.approvedAt) throw new HttpError(400, "Approve the plan first.");
   let messageId: number | null = null;
+  if (b.kind === "plan" && String(b.text ?? "").trim()) {
+    const { data: m, error } = await me.db
+      .from("motion_messages")
+      .insert({ project_id: b.projectId, role: "user", content: String(b.text).trim(), data: { attachments: b.attachments ?? [], by: me.name, plan: true } })
+      .select("id")
+      .single();
+    if (error) throw new HttpError(500, error.message);
+    messageId = m.id;
+  }
   if (b.kind === "generate" || b.kind === "script") {
     const text = String(b.text ?? "").trim() || (b.fromScript ? "Build the video from the approved script." : "");
     if (!text && !b.attachments?.length) throw new HttpError(400, "Write a message or attach something first.");

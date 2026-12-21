@@ -41,6 +41,8 @@ export class Composition {
   readonly warnings = new Set<string>();
   private layers: [OffscreenCanvas, OffscreenCanvas];
   private phrases: Phrase[] = [];
+  /** The stage scenes lay out in: with captions on, its safe area ends above the caption band. */
+  private sceneStage: Stage;
   readonly look: Look;
   readonly colors: Colorway;
   readonly theme: Theme;
@@ -94,6 +96,7 @@ export class Composition {
     this.duration = Math.max(0.5, total);
     this.layers = [new OffscreenCanvas(stage.W, stage.H), new OffscreenCanvas(stage.W, stage.H)];
     this.phrases = buildPhrases(env.words ?? [], spec.audio?.voiceDelay ?? 0);
+    this.sceneStage = this.spec.captions?.enabled && this.phrases.length ? clearOfCaptions(stage) : stage;
   }
 
   warn(msg: string) {
@@ -109,9 +112,9 @@ export class Composition {
     const sc = this.spec.scenes[i] as SceneSpec;
     const tm = this.timings[i];
     const theme = sc.theme ?? this.theme;
-    const s = this.stage;
+    const s = this.sceneStage;
     ctx.save();
-    D.background(ctx, s, theme, { t: tm.start + local, seed: hashString(sc.id || String(i)) % 7, pattern: sc.props?.pattern !== false });
+    D.background(ctx, this.stage, theme, { t: tm.start + local, seed: hashString(sc.id || String(i)) % 7, pattern: sc.props?.pattern !== false });
     sceneCamera(ctx, s, sc.props ?? {}, local, tm.duration);
     const env = this.env;
     const tpl = TEMPLATES[sc.type];
@@ -429,10 +432,9 @@ export class Composition {
   private caption(ctx: Ctx, ph: Phrase, t: number) {
     const s = this.stage;
     const u = s.u;
-    const size = (s.portrait ? 52 : s.landscape ? 46 : 44) * u;
+    const { size, cy } = captionBand(s);
     const maxW = s.portrait ? s.W - 2 * 110 * u : s.landscape ? s.W * 0.62 : s.W - 2 * 120 * u;
     const textStr = ph.words.map((w) => w.text).join(" ");
-    const cy = s.portrait ? s.H * 0.715 : s.landscape ? s.H - 150 * u : s.H - 170 * u;
     const l = D.layoutText(ctx, textStr, s.W / 2, 0, { maxWidth: maxW, size, weight: 600, tracking: -0.01, maxLines: 2, lineHeight: 1.18, align: "center" });
     const padX = 34 * u;
     const padY = 22 * u;
@@ -468,6 +470,22 @@ export class Composition {
     });
     ctx.restore();
   }
+}
+
+/** Where burned-in captions sit: their type size and the band's centre line. */
+function captionBand(s: Stage) {
+  const u = s.u;
+  const size = (s.portrait ? 52 : s.landscape ? 46 : 44) * u;
+  const cy = s.portrait ? s.H * 0.715 : s.landscape ? s.H - 150 * u : s.H - 170 * u;
+  return { size, cy };
+}
+
+/** The stage with its safe area ending above a two-line caption, so product screens and copy never sit under it. */
+function clearOfCaptions(s: Stage): Stage {
+  const { size, cy } = captionBand(s);
+  const top = cy - (size * 1.18 * 2 + 44 * s.u) / 2 - 28 * s.u;
+  const h = Math.min(s.safe.h, top - s.safe.y);
+  return { ...s, safe: { ...s.safe, h } };
 }
 
 /** Groups voiceover words into short caption phrases: a pause, a full stop or 6 words ends one. */

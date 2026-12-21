@@ -1,0 +1,294 @@
+{
+ "version": 1,
+ "title": "Obituary sample",
+ "format": "9:16",
+ "look": "taxstreem",
+ "theme": "light",
+ "scenes": [
+  {
+   "id": "hook",
+   "type": "sentence",
+   "duration": 3,
+   "props": {
+    "mode": "type",
+    "lines": [
+     {
+      "text": "We gathered today",
+      "at": 0.15
+     },
+     {
+      "text": "to say *goodbye*.",
+      "at": 1.3
+     }
+    ]
+   }
+  },
+  {
+   "id": "obit1",
+   "type": "obituary",
+   "duration": 7,
+   "transition": "push",
+   "props": {
+    "name": "The Paper Ledger",
+    "dates": "1960 – 2026",
+    "epitaph": "Survived by receipts nobody could find.",
+    "icon": "book-open"
+   }
+  },
+  {
+   "id": "obit2",
+   "type": "obituary",
+   "duration": 6,
+   "transition": "push",
+   "props": {
+    "name": "The Excel VAT Schedule",
+    "dates": "2003 – 2026",
+    "epitaph": "Rebuilt every month. Rested at last.",
+    "icon": "file-spreadsheet"
+   }
+  },
+  {
+   "id": "turn",
+   "type": "sentence",
+   "duration": 2.5,
+   "props": {
+    "mode": "type",
+    "lines": [
+     "Now your VAT *works itself out*."
+    ]
+   },
+   "theme": "dark",
+   "transition": "push"
+  },
+  {
+   "id": "replacement",
+   "type": "flow",
+   "duration": 8,
+   "transition": "push",
+   "props": {
+    "screens": [
+     {
+      "image": "dash",
+      "url": "app.taxstreem.com/dashboard"
+     }
+    ],
+    "steps": [
+     {
+      "at": 1.4,
+      "do": "count",
+      "box": {
+       "x": 0.598,
+       "y": 0.192,
+       "w": 0.18,
+       "h": 0.225
+      },
+      "value": 100379.38,
+      "prefix": "₦",
+      "decimals": 2,
+      "caption": "Your VAT, worked out *live*"
+     },
+     {
+      "at": 3.5,
+      "do": "point",
+      "box": {
+       "x": 0.673,
+       "y": 0.446,
+       "w": 0.299,
+       "h": 0.486
+      },
+      "label": "Next: 21 Aug",
+      "caption": "Every deadline in view"
+     },
+     {
+      "at": 5.7,
+      "do": "click",
+      "box": {
+       "x": 0.762,
+       "y": 0.121,
+       "w": 0.099,
+       "h": 0.041
+      },
+      "caption": "Your report in *one click*"
+     },
+     {
+      "at": 6.15,
+      "do": "toast",
+      "text": "Report exported"
+     }
+    ],
+    "kicker": "Dashboard"
+   }
+  },
+  {
+   "id": "close",
+   "type": "cta",
+   "duration": 3,
+   "transition": "mark",
+   "props": {
+    "headline": "Manual Has Expired",
+    "highlight": [
+     "Expired"
+    ],
+    "cta": "Start free",
+    "url": "taxstreem.com"
+   }
+  }
+ ],
+ "assets": {
+  "dash": "/templates/dashboard.png"
+ },
+ "library": {
+  "assets": {
+   "business/iphone/business-vat": "business/iphone/business-vat"
+  },
+  "spec": {
+   "version": 1,
+   "title": "Obituary sample",
+   "format": "9:16",
+   "look": "taxstreem",
+   "theme": "light",
+   "scenes": [
+    {
+     "id": "hook",
+     "type": "sentence",
+     "duration": 3,
+     "props": {
+      "mode": "type",
+      "lines": [
+       {
+        "text": "We gathered today",
+        "at": 0.15
+       },
+       {
+        "text": "to say *goodbye*.",
+        "at": 1.3
+       }
+      ]
+     }
+    },
+    {
+     "id": "obit1",
+     "type": "obituary",
+     "duration": 7,
+     "transition": "push",
+     "props": {
+      "name": "The Paper Ledger",
+      "dates": "1960 – 2026",
+      "epitaph": "Survived by receipts nobody could find.",
+      "icon": "book-open"
+     }
+    },
+    {
+     "id": "obit2",
+     "type": "obituary",
+     "duration": 6,
+     "transition": "push",
+     "props": {
+      "name": "The Excel VAT Schedule",
+      "dates": "2003 – 2026",
+      "epitaph": "Rebuilt every month. Rested at last.",
+      "icon": "file-spreadsheet"
+     }
+    },
+    {
+     "id": "turn",
+     "type": "sentence",
+     "duration": 2.5,
+     "props": {
+      "mode": "type",
+      "lines": [
+       "Now your VAT *works itself out*."
+      ]
+     },
+     "theme": "dark",
+     "transition": "push"
+    },
+    {
+     "id": "replacement",
+     "type": "flow",
+     "duration": 8,
+     "transition": "push",
+     "props": {
+      "screens": [
+       "business/iphone/business-vat"
+      ],
+      "steps": [
+       {
+        "at": 0.5,
+        "do": "assemble",
+        "caption": "Worked out *from your books*",
+        "parts": [
+         {
+          "x": 0.0462,
+          "y": 0,
+          "w": 0.9077,
+          "h": 0.1256
+         },
+         {
+          "x": 0.0462,
+          "y": 0.1422,
+          "w": 0.9077,
+          "h": 0.4988
+         },
+         {
+          "x": 0.0462,
+          "y": 0.66,
+          "w": 0.9077,
+          "h": 0.3081
+         }
+        ]
+       },
+       {
+        "at": 2.6,
+        "do": "count",
+        "target": "NOVEMBER RETURN",
+        "value": 541281,
+        "decimals": 2,
+        "prefix": "₦",
+        "box": {
+         "x": 0.0462,
+         "y": 0.1422,
+         "w": 0.9077,
+         "h": 0.4988
+        }
+       },
+       {
+        "at": 4.8,
+        "do": "click",
+        "target": "File November",
+        "caption": "You approve. *We file.*",
+        "box": {
+         "x": 0.0949,
+         "y": 0.5036,
+         "w": 0.8103,
+         "h": 0.0616
+        }
+       },
+       {
+        "at": 5.15,
+        "do": "toast",
+        "text": "Sent for filing",
+        "sub": "November VAT · Rev360"
+       }
+      ],
+      "kicker": "VAT"
+     }
+    },
+    {
+     "id": "close",
+     "type": "cta",
+     "duration": 3,
+     "transition": "mark",
+     "props": {
+      "headline": "Manual Has Expired",
+      "highlight": [
+       "Expired"
+      ],
+      "cta": "Start free",
+      "url": "taxstreem.com"
+     }
+    }
+   ]
+  }
+ }
+}

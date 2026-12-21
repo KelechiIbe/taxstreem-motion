@@ -17,6 +17,9 @@ import { ExportModal, JsonModal, VoiceModal } from "./Modals";
 import { Player } from "./Player";
 import { SceneDirector, type Direction } from "./SceneDirector";
 import { ScriptEditor } from "./ScriptEditor";
+import { PlanView } from "./PlanView";
+import type { Brief, Plan } from "../runtime/videotypes";
+import { decodeFile, detectBeats } from "../lib/audio";
 import { TemplatePreview } from "./Templates";
 import { ScreensModal } from "./Screens";
 import { isScreen } from "../runtime/screens";
@@ -30,8 +33,10 @@ export interface ProjectRow {
   version: number;
   thumb_path: string | null;
   script: Script | null;
-  stage: "script" | "video";
+  stage: "plan" | "script" | "video";
   blueprint: string | null;
+  plan: Plan | null;
+  brief: Brief | null;
 }
 interface VersionRow {
   id: number;
@@ -43,7 +48,7 @@ interface VersionRow {
 }
 interface JobRow {
   id: string;
-  kind: "generate" | "review" | "script" | "import" | "imagegen";
+  kind: string;
   status: "queued" | "running" | "done" | "error";
   message: string;
   result: any;
@@ -81,7 +86,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   const tRef = useRef(0);
 
   const [project, setProject] = useState<ProjectRow | null>(null);
-  const [mode, setMode] = useState<"script" | "video">("video");
+  const [mode, setMode] = useState<"plan" | "script" | "video">("video");
   const [messages, setMessages] = useState<MessageRow[]>([]);
   const [assets, setAssets] = useState<AssetRow[]>([]);
   const [versions, setVersions] = useState<VersionRow[]>([]);
@@ -111,11 +116,11 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
 
   // ------------------------------------------------------------ data
   const loadProject = useCallback(async () => {
-    const p = check(await sb.from("motion_projects").select("id, title, format, spec, version, thumb_path, script, stage, blueprint").eq("id", projectId).single()) as ProjectRow;
+    const p = check(await sb.from("motion_projects").select("id, title, format, spec, version, thumb_path, script, stage, blueprint, plan, brief").eq("id", projectId).single()) as ProjectRow;
     setProject(p);
     if (!modeSet.current) {
       modeSet.current = true;
-      setMode(p.stage === "script" || (!p.spec?.scenes?.length && p.script) ? "script" : "video");
+      setMode(p.stage === "plan" ? "plan" : p.stage === "script" || (!p.spec?.scenes?.length && p.script) ? "script" : "video");
     }
     return p;
   }, [projectId]);
@@ -139,12 +144,31 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       .select("*")
       .eq("project_id", projectId)
       .in("status", ["queued", "running"])
-      .in("kind", ["generate", "review", "script"])
+      .in("kind", ["generate", "review", "script", "plan", "produce"])
       .gte("created_at", new Date(Date.now() - 16 * 60_000).toISOString())
       .order("created_at", { ascending: false })
       .limit(1)
       .then((r) => r.data?.[0] && setJob(r.data[0] as JobRow));
   }, [projectId, loadProject, loadMessages, loadAssets, loadVersions, loadRenders]);
+
+  // music made on the server (autopilot) gets its tempo and beats the first time the studio opens it
+  useEffect(() => {
+    const todo = assets.filter((a) => a.kind === "audio" && a.project_id === projectId && a.meta?.needsBeats);
+    if (!todo.length) return;
+    (async () => {
+      for (const a of todo) {
+        try {
+          const buf = await decodeFile(await (await fetch(await fileUrl(a.path))).blob());
+          const meta = { ...a.meta, ...detectBeats(buf), duration: Math.round(buf.duration * 100) / 100 };
+          delete (meta as any).needsBeats;
+          const row = check(await sb.from("motion_assets").update({ meta }).eq("id", a.id).select("*").single()) as AssetRow;
+          setAssets((x) => x.map((y) => (y.id === row.id ? row : y)));
+        } catch {
+          /* try again next time */
+        }
+      }
+    })();
+  }, [assets.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // server-made images (AI images) get the small preview Claude looks at
   useEffect(() => {
@@ -162,6 +186,17 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     const timer = setInterval(async () => {
       const { data } = await sb.from("motion_jobs").select("*").eq("id", job.id).single();
       if (!data) return;
+      // autopilot hands over from one task to the next: follow it
+      if (data.status === "done" && data.result?.next) {
+        const { data: next } = await sb.from("motion_jobs").select("*").eq("id", data.result.next).single();
+        if (next) {
+          clearInterval(timer);
+          await Promise.all([loadProject(), loadMessages(), loadAssets()]);
+          if (data.kind === "script") setMode("script");
+          setJob(next as JobRow);
+          return;
+        }
+      }
       setJob(data as JobRow);
       if (data.status === "done" || data.status === "error") {
         clearInterval(timer);
@@ -169,6 +204,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         await Promise.all([loadMessages(), loadVersions(), loadAssets()]);
         if (data.status === "done" && data.kind === "generate" && data.result?.version && autoReview) reviewFor.current = data.result.version;
         if (data.status === "done" && data.kind === "generate" && data.result?.version) setMode("video");
+        if (data.status === "done" && data.kind === "plan" && data.result?.plan) setMode("plan");
         if (data.status === "done" && p) setViewing(null);
       }
     }, 1500);
@@ -302,7 +338,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     try {
       const attachments = pendingAttach;
       setPendingAttach([]);
-      await startJob({ kind: mode === "script" ? "script" : "generate", text, attachments });
+      await startJob({ kind: mode === "plan" ? "plan" : mode === "script" ? "script" : "generate", text, attachments });
     } catch (e) {
       setErr((e as Error).message);
     }
@@ -429,6 +465,23 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     setDirector(null);
   };
 
+  /** Approves the plan; then autopilot produces the whole video, or Claude writes the script and waits. */
+  const approvePlan = async (then: "produce" | "script") => {
+    if (!project?.plan) return;
+    try {
+      const plan = { ...project.plan, approvedAt: new Date().toISOString(), approvedBy: me.name || me.email };
+      check(await sb.from("motion_projects").update({ plan, stage: "script", format: plan.format || project.format, blueprint: plan.blueprint || project.blueprint }).eq("id", project.id));
+      setProject({ ...project, plan, stage: "script" });
+      if (then === "produce") await startJob({ kind: "produce" });
+      else {
+        await startJob({ kind: "script", text: "Write the script from the approved plan." });
+        setMode("script");
+      }
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+
   const approve = async (s: Script) => {
     if (!project) return;
     try {
@@ -461,8 +514,9 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
     setProject({ ...project, title: title.trim() });
   };
 
-  const switchMode = async (m: "script" | "video") => {
+  const switchMode = async (m: "plan" | "script" | "video") => {
     setMode(m);
+    if (m === "plan") return;
     if (project && project.stage !== m && (m === "script" || project.spec?.scenes?.length)) {
       await sb.from("motion_projects").update({ stage: m }).eq("id", project.id);
       setProject({ ...project, stage: m });
@@ -490,7 +544,8 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
       <TopBar me={me}>
         <a href="#/" className="btn ghost small">← Videos</a>
         <input className="title-input" defaultValue={project.title} onBlur={(e) => renameProject(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
-        <div className="seg-ctl" role="tablist" aria-label="Script or video">
+        <div className="seg-ctl" role="tablist" aria-label="Plan, script or video">
+          {(project.plan || project.brief) && <button className={mode === "plan" ? "on" : ""} onClick={() => switchMode("plan")}>Plan</button>}
           <button className={mode === "script" ? "on" : ""} onClick={() => switchMode("script")}>Script</button>
           <button className={mode === "video" ? "on" : ""} onClick={() => switchMode("video")}>Video</button>
         </div>
@@ -517,7 +572,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           assets={byId}
           pending={pendingAttach}
           setPending={setPendingAttach}
-          empty={mode === "script" ? !project.script : !hasVideo}
+          empty={mode === "plan" ? !project.plan : mode === "script" ? !project.script : !hasVideo}
           onSend={send}
           onFiles={onFiles}
           onVoice={() => {
@@ -535,7 +590,21 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
               <button className="btn ghost small" onClick={() => setErr(null)}>Dismiss</button>
             </div>
           )}
-          {mode === "script" ? (
+          {mode === "plan" ? (
+            <PlanView
+              plan={project.plan}
+              busy={!!busyJob}
+              screens={screens}
+              hasScript={!!project.script}
+              onApprove={approvePlan}
+              onOpenScript={() => switchMode("script")}
+              onFindEnvato={(m) => {
+                const t: EnvatoType = m.kind === "photo" ? "photo" : m.kind === "music" ? "music" : m.kind === "sfx" ? "sfx" : "video";
+                setEnvatoAsk({ query: (m.query || m.brief).slice(0, 80), type: t });
+                setModal("envato");
+              }}
+            />
+          ) : mode === "script" ? (
             <ScriptEditor
               script={project.script}
               assets={ownAssets}
@@ -585,7 +654,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
               )}
             </>
           )}
-          {mode === "script" && stage && <div className="banner"><span><span className="spinner" /> {stage}</span></div>}
+          {mode !== "video" && stage && <div className="banner"><span><span className="spinner" /> {stage}</span></div>}
         </section>
         <aside className="side">
           <div className="tabs">

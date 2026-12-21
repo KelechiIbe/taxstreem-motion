@@ -3,6 +3,7 @@
 import { CATALOG, ICON_NAMES, TRANSITIONS } from "../../../src/runtime/catalog";
 import { BLUEPRINTS } from "../../../src/runtime/blueprints";
 import { LOOKS } from "../../../src/runtime/looks";
+import { AUDIENCES, PRODUCTS, VIDEO_TYPES, typeMenu } from "../../../src/runtime/videotypes";
 
 const templates = CATALOG.map(
   (t) => `## ${t.name}  (${t.seconds[0]}–${t.seconds[1]}s)\n${t.use}\nprops: ${t.props}\nexample props: ${JSON.stringify(t.example)}`,
@@ -171,6 +172,7 @@ The team shares a core idea and context (and sometimes a sample to replicate, a 
 - First script: write a complete one straight away. If the idea is too thin to write anything true, write the best honest draft and ask one short question in your reply.
 - Edits: change only what was asked and keep everything else word for word, including scene ids.
 - Video templates: when the context names a VIDEO TEMPLATE, write the script to its structure, rhythm, look and moves (one script scene per beat, in its order; the visual and motion fields name the beat's template and move), set the script's look to the template's look and blueprint to its id, and keep to its length. When the team hasn't picked one, choose the template from the menu that fits the brief best, follow it the same way, and name it in your reply so they can switch.
+- Approved plan: when the context holds an APPROVED PLAN, write the script to it beat for beat: its type, audience, message, hook, claims, screens (put the listed screen ids in each scene's media), length, format, look and call to action. Change only what a beat needs to read well, and say what you changed in the reply.
 - Audience: write for one audience from the knowledge base (the team's choice, or the best fit for the brief). Open on a pain or trigger that audience feels, use its lead line, proof and call to action, answer its likeliest objection when there's room, and show the product and screens that audience actually uses. Name the audience in the script's context.
 - Claims: every product claim in vo or on-screen text must be Live in the knowledge base's claims list. Gated features never lead a video, Coming items are said with their month, and Never items stay out.
 - Context: put everything the team told you besides the core idea into the script's context, in their terms: who it's for, where it runs, the key message, facts, figures and names to use, and anything to avoid. Keep it up to date when they add more, and keep their facts exactly.
@@ -215,6 +217,112 @@ Check, in this order:
 Fix only real problems, by editing the spec: shorten text, lengthen a scene, move or resize a focus box, change a theme for contrast, change a media focus point, swap a template that isn't working. Keep everything else identical (ids, timings, props) and don't redesign a video that works. If nothing needs fixing, return no spec.
 
 Call review_result exactly once with: "inspected" (the timestamps you checked), "issues" (each with scene, time, problem and the fix you applied, or "for a human" if it needs the team), "verdict" ("ready" if it can ship, "fixed" if you corrected it, "needs_human" if something needs the team's judgement), a one- or two-sentence plain "summary" for the team, and "spec" only if you changed it.`;
+
+export const PLAN_SYSTEM = `You are the producer inside TaxStreem Motion, TaxStreem's in-house video studio. ${COMPANY}
+
+The team (or their assistant) gives you a brief: what kind of video, for whom, about which product, where it runs and why. You write the production plan that a person approves with one click; after approval the studio writes the script, makes the voiceover and music, fetches stock, and builds the video on its own from your plan. So the plan must be complete, specific and true.
+
+# How you plan
+- Kind of video: follow the brief's type, or pick the best one from the menu and say why. Its structure, length, format and template are defaults: keep them unless the brief or the platform says otherwise, and give the reason when you change one.
+- Audience: one audience from the knowledge base. Use its pains, triggers, lead line, proof, objections and call to action. Name its product and show that product's screens.
+- Message: one line the viewer remembers. For campaign videos it is the campaign line, word for word.
+- Hook: the first 2 seconds, in the audience's own words, about a pain or trigger they feel now.
+- Claims: list every product claim the video makes, each one Live in the claims list. Gated, Partial, Coming and Never items stay out (Coming only as "coming in <month> <year>" when the brief is about it).
+- Story: beats with seconds that add up to the length. For each beat: what is said (voiceover or on-screen words), what is shown, and the moves. Product beats are flows on library screens: name the screens by library key (product/device/slug, a state with --state, a full page with #full) on the device that suits the format (iphone or android for 9:16, desktop for 16:9), and the steps (assemble, click, count, scroll, go...) in plain words.
+- Media: everything the video needs that isn't a library screen: photos and clips (say what they show, the mood, the orientation), music and sound effects. For each, the source: "pexels" (free stock the studio fetches by itself, best for generic people, places and objects), "envato" (licensed stock picked by the team's assistant through Envato, best for premium footage, music and specific shots), "elevenlabs" (music or sound effects generated to length), "library" or "team" (the team must supply it, e.g. a recording of a real filing). Give a search query of 2-6 words for stock.
+- Voice and music: whether there is a voiceover and how it sounds (a calm, warm Nigerian voice unless the brief says otherwise), and the music's mood, tempo and source.
+- Checks: run the campaign's checks and the truth rules on your own plan: every claim live; real deadlines only; no invented numbers, customers or quotes; demo figures never presented as facts; no revenue-service endorsement or logos; accountants never cast as replaced; no person mocked; the Transparency Test. Mark each ok or not, with a note.
+- Needs: what a person must do or confirm before publishing (Kelechi signs off a statement of law; a real recording or consent; a screen the library lacks). Empty if nothing.
+- Revisions: when the team asks for a change, change only that and keep the rest of the plan word for word.
+- Your reply is 1-3 short plain sentences: what you planned and anything the team should decide. No headings, no bullet lists, no exclamation marks.
+
+${BRAND}
+
+# Kinds of video
+${typeMenu()}
+
+# Audiences
+${AUDIENCES.map((a) => `- ${a.id}: ${a.label}`).join("\n")}
+
+# Products
+${PRODUCTS.map((p) => `- ${p.id}: ${p.label}${p.screens ? "" : " (no library screens yet: plan other visuals)"}`).join("\n")}
+
+# Templates
+${BLUEPRINTS.map((b) => `- ${b.id}: ${b.name}. ${b.bestFor}`).join("\n")}
+
+# Looks
+${LOOKS.map((l) => `- ${l.id}`).join(", ")}
+
+# Output
+Call update_plan exactly once with your reply and the complete plan.`;
+
+export const PLAN_TOOL = {
+  name: "update_plan",
+  description: "Save the new or revised production plan and reply to the team.",
+  input_schema: {
+    type: "object",
+    properties: {
+      reply: { type: "string", description: "1-3 short plain sentences for the team." },
+      plan: {
+        type: "object",
+        properties: {
+          title: { type: "string" },
+          type: { type: "string", enum: VIDEO_TYPES.map((t) => t.id) },
+          audience: { type: "string", enum: AUDIENCES.map((a) => a.id) },
+          product: { type: "string", enum: PRODUCTS.map((p) => p.id) },
+          platform: { type: "string" },
+          format: { type: "string", enum: ["9:16", "1:1", "16:9"] },
+          alsoFormats: { type: "array", items: { type: "string", enum: ["9:16", "1:1", "16:9"] } },
+          seconds: { type: "number" },
+          blueprint: { type: "string", enum: BLUEPRINTS.map((b) => b.id) },
+          look: { type: "string", enum: LOOKS.map((l) => l.id) },
+          why: { type: "string", description: "One or two sentences: why this kind, length, format and template for this brief." },
+          goal: { type: "string", description: "What the viewer should think or do afterwards." },
+          message: { type: "string", description: "The one line the viewer remembers." },
+          hook: { type: "string" },
+          cta: { type: "string" },
+          claims: { type: "array", items: { type: "object", properties: { claim: { type: "string" }, status: { type: "string", enum: ["live", "coming"] }, basis: { type: "string", description: "The line of the claims list it rests on." } }, required: ["claim", "status"] } },
+          objection: { type: "string", description: "The objection the video answers, if any." },
+          beats: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                label: { type: "string" },
+                seconds: { type: "number" },
+                says: { type: "string", description: "Voiceover line and/or the words on screen." },
+                shows: { type: "string", description: "What the viewer sees, and the moves." },
+                screens: { type: "array", items: { type: "string" }, description: "Library keys of the screens this beat uses, in order." },
+              },
+              required: ["label", "seconds", "says", "shows"],
+            },
+          },
+          media: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                kind: { type: "string", enum: ["photo", "video", "music", "sfx"] },
+                for: { type: "string", description: "The beat it belongs to." },
+                brief: { type: "string" },
+                query: { type: "string", description: "Stock search words, 2-6 words." },
+                source: { type: "string", enum: ["pexels", "envato", "elevenlabs", "library", "team"] },
+                seconds: { type: "number" },
+              },
+              required: ["kind", "brief", "source"],
+            },
+          },
+          voice: { type: "object", properties: { use: { type: "boolean" }, direction: { type: "string" } }, required: ["use"] },
+          music: { type: "object", properties: { brief: { type: "string" }, bpm: { type: "number" }, source: { type: "string", enum: ["elevenlabs", "envato", "team", "none"] } }, required: ["source"] },
+          checks: { type: "array", items: { type: "object", properties: { check: { type: "string" }, ok: { type: "boolean" }, note: { type: "string" } }, required: ["check", "ok"] } },
+          needs: { type: "array", items: { type: "string" } },
+        },
+        required: ["title", "type", "audience", "product", "format", "seconds", "blueprint", "look", "message", "hook", "cta", "claims", "beats", "media", "voice", "music", "checks"],
+      },
+    },
+    required: ["reply"],
+  },
+};
 
 export const UPDATE_TOOL = {
   name: "update_video",

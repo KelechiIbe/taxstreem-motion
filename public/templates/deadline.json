@@ -1,0 +1,274 @@
+{
+ "version": 1,
+ "title": "Deadline Day sample",
+ "format": "9:16",
+ "look": "taxstreem",
+ "theme": "light",
+ "scenes": [
+  {
+   "id": "hook",
+   "type": "sentence",
+   "duration": 2.5,
+   "props": {
+    "mode": "type",
+    "lines": [
+     {
+      "text": "It's the *21st*.",
+      "at": 0.15
+     }
+    ]
+   }
+  },
+  {
+   "id": "due",
+   "type": "deadline",
+   "duration": 4.5,
+   "transition": "push",
+   "props": {
+    "kicker": "Today",
+    "day": 21,
+    "month": "Dec",
+    "title": "November VAT Is Due",
+    "sub": "The return and the payment, both today.",
+    "countdown": "Due today"
+   }
+  },
+  {
+   "id": "journey",
+   "type": "flow",
+   "duration": 8,
+   "transition": "push",
+   "props": {
+    "screens": [
+     {
+      "image": "dash",
+      "url": "app.taxstreem.com/dashboard"
+     }
+    ],
+    "steps": [
+     {
+      "at": 1.4,
+      "do": "count",
+      "box": {
+       "x": 0.598,
+       "y": 0.192,
+       "w": 0.18,
+       "h": 0.225
+      },
+      "value": 100379.38,
+      "prefix": "₦",
+      "decimals": 2,
+      "caption": "Your VAT, worked out *live*"
+     },
+     {
+      "at": 3.5,
+      "do": "point",
+      "box": {
+       "x": 0.673,
+       "y": 0.446,
+       "w": 0.299,
+       "h": 0.486
+      },
+      "label": "Next: 21 Aug",
+      "caption": "Every deadline in view"
+     },
+     {
+      "at": 5.7,
+      "do": "click",
+      "box": {
+       "x": 0.762,
+       "y": 0.121,
+       "w": 0.099,
+       "h": 0.041
+      },
+      "caption": "Your report in *one click*"
+     },
+     {
+      "at": 6.15,
+      "do": "toast",
+      "text": "Report exported"
+     }
+    ],
+    "kicker": "Dashboard"
+   }
+  },
+  {
+   "id": "result",
+   "type": "sentence",
+   "duration": 2.5,
+   "props": {
+    "mode": "type",
+    "lines": [
+     "Done before *lunch*."
+    ]
+   },
+   "theme": "blue",
+   "transition": "push"
+  },
+  {
+   "id": "close",
+   "type": "cta",
+   "duration": 3,
+   "transition": "mark",
+   "props": {
+    "headline": "Never Miss The 21st",
+    "highlight": [
+     "21st"
+    ],
+    "cta": "Start free",
+    "url": "taxstreem.com"
+   }
+  }
+ ],
+ "assets": {
+  "dash": "/templates/dashboard.png"
+ },
+ "library": {
+  "assets": {
+   "business/iphone/business-deadline-alert": "business/iphone/business-deadline-alert",
+   "business/iphone/business-vat": "business/iphone/business-vat"
+  },
+  "spec": {
+   "version": 1,
+   "title": "Deadline Day sample",
+   "format": "9:16",
+   "look": "taxstreem",
+   "theme": "light",
+   "scenes": [
+    {
+     "id": "hook",
+     "type": "sentence",
+     "duration": 2.5,
+     "props": {
+      "mode": "type",
+      "lines": [
+       {
+        "text": "It's the *21st*.",
+        "at": 0.15
+       }
+      ]
+     }
+    },
+    {
+     "id": "due",
+     "type": "deadline",
+     "duration": 4.5,
+     "transition": "push",
+     "props": {
+      "kicker": "Today",
+      "day": 21,
+      "month": "Dec",
+      "title": "November VAT Is Due",
+      "sub": "The return and the payment, both today.",
+      "countdown": "Due today"
+     }
+    },
+    {
+     "id": "journey",
+     "type": "flow",
+     "duration": 9.4,
+     "transition": "push",
+     "props": {
+      "screens": [
+       "business/iphone/business-deadline-alert",
+       "business/iphone/business-vat"
+      ],
+      "steps": [
+       {
+        "at": 0.5,
+        "do": "point",
+        "target": "VAT payment for November 2026 is due today",
+        "label": "Due today",
+        "caption": "The alert, *on the day*",
+        "box": {
+         "x": 0.0487,
+         "y": 0.1991,
+         "w": 0.9026,
+         "h": 0.148
+        }
+       },
+       {
+        "at": 2.5,
+        "do": "click",
+        "target": "VAT payment for November 2026 is due today",
+        "box": {
+         "x": 0.0487,
+         "y": 0.1991,
+         "w": 0.9026,
+         "h": 0.148
+        }
+       },
+       {
+        "at": 2.8,
+        "do": "go",
+        "to": "business/iphone/business-vat",
+        "via": "push"
+       },
+       {
+        "at": 3.5,
+        "do": "count",
+        "target": "NOVEMBER RETURN",
+        "value": 541281,
+        "decimals": 2,
+        "prefix": "₦",
+        "caption": "Your return, *already worked out*",
+        "box": {
+         "x": 0.0462,
+         "y": 0.1422,
+         "w": 0.9077,
+         "h": 0.4988
+        }
+       },
+       {
+        "at": 6,
+        "do": "click",
+        "target": "File November",
+        "caption": "You approve. *We file.*",
+        "box": {
+         "x": 0.0949,
+         "y": 0.5036,
+         "w": 0.8103,
+         "h": 0.0616
+        }
+       },
+       {
+        "at": 6.35,
+        "do": "toast",
+        "text": "Sent for filing",
+        "sub": "November VAT · Rev360"
+       }
+      ],
+      "kicker": "Notifications"
+     }
+    },
+    {
+     "id": "result",
+     "type": "sentence",
+     "duration": 2.5,
+     "props": {
+      "mode": "type",
+      "lines": [
+       "Done before *lunch*."
+      ]
+     },
+     "theme": "blue",
+     "transition": "push"
+    },
+    {
+     "id": "close",
+     "type": "cta",
+     "duration": 3,
+     "transition": "mark",
+     "props": {
+      "headline": "Never Miss The 21st",
+      "highlight": [
+       "21st"
+      ],
+      "cta": "Start free",
+      "url": "taxstreem.com"
+     }
+    }
+   ]
+  }
+ }
+}
