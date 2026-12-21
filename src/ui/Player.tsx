@@ -9,7 +9,8 @@ export function Player({ renderer, duration, timings, format, playback, busy, di
   const canvas = useRef<HTMLCanvasElement>(null);
   const attached = useRef(false);
   const [playing, setPlaying] = useState(false);
-  const [t, setT] = useState(0);
+  // a player that mounts again (switching back from the script) picks up where the video was
+  const [t, setT] = useState(() => tRef.current);
   const [muted, setMuted] = useState(false);
   const clock = useRef({ t0: 0, start: 0 });
 
