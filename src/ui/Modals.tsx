@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AssetRow } from "../lib/assets";
 import type { Renderer } from "../lib/renderer";
-import { api, check, sb, upload } from "../lib/supabase";
+import { api, check, sb, upload, uploadLarge } from "../lib/supabase";
 import type { Format, VideoSpec } from "../runtime/types";
 import type { ProjectRow } from "./Studio";
 
@@ -125,10 +125,16 @@ export function ExportModal({ renderer, spec, project, version, mixed, defaultFo
         const name = `${slug}-v${version}-${f.replace(":", "x")}.${out.ext}`;
         set({ p: 1, label: save ? "Saving for the team" : "Ready", url: URL.createObjectURL(blob), name });
         if (save) {
-          const path = `motion/${project.id}/renders/${name.replace(`.${out.ext}`, "")}-${Date.now()}.${out.ext}`;
-          await upload(path, blob, out.mime);
-          check(await sb.from("motion_renders").insert({ project_id: project.id, version, format: f, path, size: blob.size, duration: out.duration }));
-          set({ label: "Ready · saved" });
+          // the team copy: a long full-HD film is bigger than storage takes in one file, so it goes up in parts
+          try {
+            const path = `motion/${project.id}/renders/${name.replace(`.${out.ext}`, "")}-${Date.now()}.${out.ext}`;
+            const mb = (blob.size / 1048576).toFixed(0);
+            await uploadLarge(path, blob, out.mime, (done, total) => total > 1 && set({ label: done < total ? `Saving for the team (${mb} MB, part ${done + 1} of ${total})` : "Saving for the team" }));
+            check(await sb.from("motion_renders").insert({ project_id: project.id, version, format: f, path, size: blob.size, duration: out.duration }));
+            set({ label: "Ready · saved" });
+          } catch (e) {
+            set({ label: `Ready to download · the team copy didn't save: ${(e as Error).message}` });
+          }
         }
       } catch (e) {
         set({ err: (e as Error).message, label: "Failed" });
