@@ -476,7 +476,10 @@ async function autopilotSound(db: SupabaseClient, project: any, say: (m: string)
       await say("Recording the voiceover");
       // a UGC video speaks in its presenter's voice
       const presenter = plan.presenter ? (await loadCast(db)).find((m) => m.id === plan.presenter) : undefined;
-      const v = presenter?.voice_id ? { id: presenter.voice_id, name: presenter.voice_name || presenter.name, settings: undefined } : await pickVoice(db, key);
+      const named = plan.voice?.name?.trim() || project.brief?.voice?.trim() || undefined;
+      const v = presenter?.voice_id ? { id: presenter.voice_id, name: presenter.voice_name || presenter.name, settings: undefined } : await pickVoice(db, key, named);
+      if (named && v && !presenter?.voice_id && v.id !== named && v.name.toLowerCase() !== named.toLowerCase() && !v.name.toLowerCase().startsWith(named.toLowerCase()))
+        out.notes.push(`The plan names the voice "${named}", but the studio couldn't find it, so the voiceover uses ${v.name}.`);
       if (!v) throw new Error("no voice available");
       const text = script.scenes.map((sc) => sc.vo?.trim()).filter(Boolean).join(" ");
       const a = await makeVoiceover(db, key, { projectId: project.id, text, voiceId: v.id, voiceName: v.name, settings: v.settings });

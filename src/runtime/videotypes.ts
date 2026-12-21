@@ -219,6 +219,8 @@ export interface Brief {
   autopilot?: boolean;
   /** UGC: the cast member who presents. */
   presenter?: string;
+  /** The ElevenLabs voice for the voiceover, by name or voice id. */
+  voice?: string;
 }
 
 /** A video kind in the words Claude reads. */
@@ -276,7 +278,8 @@ export interface Plan {
   objection?: string;
   beats: PlanBeat[];
   media: PlanMedia[];
-  voice: { use: boolean; direction?: string };
+  /** name: the ElevenLabs voice the brief names (its name or voice id); empty means the studio default. */
+  voice: { use: boolean; direction?: string; name?: string };
   music: { brief?: string; bpm?: number; source: "elevenlabs" | "envato" | "team" | "none" };
   checks: { check: string; ok: boolean; note?: string }[];
   needs?: string[];
