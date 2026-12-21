@@ -22,6 +22,7 @@ import { PlanView } from "./PlanView";
 import type { Brief, Plan } from "../runtime/videotypes";
 import { decodeFile, detectBeats } from "../lib/audio";
 import { TemplatePreview } from "./Templates";
+import { CastModal } from "./Cast";
 import { ScreensModal } from "./Screens";
 import { isScreen } from "../runtime/screens";
 import { mediaAsset } from "../lib/screens";
@@ -100,7 +101,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [mixed, setMixed] = useState<AudioBuffer | null>(null);
   const [tab, setTab] = useState<"assets" | "versions" | "renders">("assets");
-  const [modal, setModal] = useState<null | "voice" | "export" | "json" | "style" | "stock" | "image" | "envato" | "screens" | "lottie">(null);
+  const [modal, setModal] = useState<null | "voice" | "export" | "json" | "style" | "stock" | "image" | "envato" | "screens" | "lottie" | "cast">(null);
   const [previewTpl, setPreviewTpl] = useState<string | null>(null);
   const [director, setDirector] = useState<{ sceneId: string; index: number; mode: "script" | "video" } | null>(null);
   const [envatoAsk, setEnvatoAsk] = useState<{ query?: string; type?: EnvatoType; sceneId?: string; request?: string } | null>(null);
@@ -147,7 +148,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         .select("*")
         .eq("project_id", projectId)
         .in("status", ["queued", "running"])
-        .in("kind", ["generate", "review", "script", "plan", "produce", "fetch"])
+        .in("kind", ["generate", "review", "script", "plan", "produce", "fetch", "avatar"])
         .gte("created_at", new Date(Date.now() - 16 * 60_000).toISOString())
         .order("created_at", { ascending: false })
         .limit(1)
@@ -223,6 +224,8 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
         if (data.status === "done" && data.kind === "generate" && data.result?.version) setMode("video");
         if (data.status === "done" && data.kind === "plan" && data.result?.plan) setMode("plan");
         if (data.status === "done" && p) setViewing(null);
+        // a build with a talking presenter starts their takes in the background: follow that too
+        if (data.status === "done" && data.kind === "generate") setTimeout(() => pickUpJob(), 1200);
       }
     }, 1500);
     return () => clearInterval(timer);
@@ -701,6 +704,12 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
                   <button className="btn small" onClick={() => switchMode("script")}>Open the script</button>
                 </div>
               )}
+              {!viewing && spec?.scenes?.some((sc) => sc.type === "talk" && !sc.props?.take) && !(busyJob?.kind === "avatar") && (
+                <div className="banner">
+                  The presenter's takes aren't made yet, so their portrait stands in.
+                  <button className="btn small" disabled={!!busyJob} onClick={() => startJob({ kind: "avatar" }).catch((e) => setErr((e as Error).message))}>Make the takes</button>
+                </div>
+              )}
               <Player renderer={renderer} duration={loaded?.duration ?? 0} timings={loaded?.timings ?? []} format={format} playback={playback} busy={stage} directBusy={!!busyJob} tRef={tRef} onDirect={viewing ? undefined : (sceneId, index) => setDirector({ sceneId, index, mode: "video" })} />
               {warnings.length > 0 && (
                 <ul className="warnings">
@@ -744,6 +753,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
               onImage={() => setModal("image")}
               onScreens={() => setModal("screens")}
               onLottie={() => setModal("lottie")}
+              onCast={() => setModal("cast")}
               onFiles={onFiles}
             />
           )}
@@ -752,7 +762,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
               {versions.length === 0 && <p className="muted small pad">No versions yet.</p>}
               {versions.map((v) => (
                 <button key={v.id} className={`item ${mode === "video" && shownVersion === v.n ? "on" : ""}`} onClick={() => viewVersion(v.n)}>
-                  <strong>v{v.n}</strong> <span className={`tag ${v.source}`}>{v.source === "ai" ? "Claude" : v.source === "review" ? "Review fix" : v.source === "script" ? "From script" : v.source}</span>
+                  <strong>v{v.n}</strong> <span className={`tag ${v.source}`}>{v.source === "ai" ? "Claude" : v.source === "review" ? "Review fix" : v.source === "script" ? "From script" : v.source === "avatar" ? "Takes" : v.source}</span>
                   <div className="small muted">{v.note || "—"}</div>
                   <div className="small muted">{new Date(v.created_at).toLocaleString()}</div>
                 </button>
@@ -845,6 +855,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
           onClose={() => setModal(null)}
         />
       )}
+      {modal === "cast" && <CastModal onClose={() => setModal(null)} />}
       {modal === "lottie" && (
         <LottieModal
           projectId={projectId}
@@ -883,6 +894,7 @@ function AssetsPanel(p: {
   onImage: () => void;
   onScreens: () => void;
   onLottie: () => void;
+  onCast: () => void;
   onFiles: (f: File[], kind?: "audio" | "voice" | "sample") => void;
 }) {
   const [urls, setUrls] = useState<Record<string, string>>({});
@@ -929,6 +941,7 @@ function AssetsPanel(p: {
         {p.onStock && <button className="btn small" onClick={p.onStock}>Pexels</button>}
         <button className="btn small" onClick={p.onImage}>AI image</button>
         <button className="btn small" onClick={p.onLottie} title="Free animations from LottieFiles, recoloured to the video's colours">Lottie</button>
+        <button className="btn small" onClick={p.onCast} title="Presenters for UGC videos: AI-made faces and real people, each with a voice">Cast</button>
         <button className="btn small" onClick={p.onScreens} title="Real TaxStreem screens, searchable, with where each button and panel sits">Product screens</button>
         <button className="btn small" onClick={() => pick("video/*,.mov,.mp4,.webm,.m4v", "sample")} title="A motion design for Claude to replicate or learn from">+ Sample</button>
         <button className="btn small" onClick={() => pick(DOC_ACCEPT)} title="A brief, notes or an article for Claude to work from: Word, PDF or text">+ Document</button>

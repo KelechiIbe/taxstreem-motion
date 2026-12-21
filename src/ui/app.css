@@ -354,3 +354,18 @@ label.check input { margin-top: 3px; }
 .beat-screens { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .plan-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
 .plan-list .ok, .plan-list .warn, .plan-list .error { font-size: 11.5px; font-weight: 600; margin-right: 6px; }
+
+/* cast of presenters */
+.cast-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+.cast-card { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #fff; display: flex; flex-direction: column; }
+.cast-card > img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; object-position: 50% 25%; background: var(--surface-1); }
+.cast-photo-empty { aspect-ratio: 3 / 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px; text-align: center; background: var(--surface-1); border-bottom: 1px dashed var(--line); cursor: pointer; font-weight: 500; }
+.cast-meta { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+.cast-meta select { font: inherit; font-size: 13px; }
+.cast-meta .badge.ai { background: #eef4ff; color: #0058c4; }
+.cast-meta .badge.person { background: #f2f2f2; color: #333; }
+.cast-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; max-width: 520px; }
+.cast-option { border: 2px solid transparent; border-radius: 12px; padding: 0; overflow: hidden; cursor: pointer; background: none; }
+.cast-option img { display: block; width: 100%; aspect-ratio: 9 / 16; object-fit: cover; }
+.cast-option.on { border-color: #0072f5; box-shadow: 0 0 0 3px rgba(0, 114, 245, 0.18); }
+.cast-preview { width: 140px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); }

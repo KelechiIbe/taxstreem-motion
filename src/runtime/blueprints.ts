@@ -332,6 +332,29 @@ export const BLUEPRINTS: Blueprint[] = [
     transitions: "push between beats, grow or push inside the journey, mark into the close.",
     avoid: ["dates that aren't statutory", "penalty figures without a source", "fear as the whole message: end on relief", "PAYE or state filing outside Lagos as open features"],
   },
+  {
+    id: "creator-talk",
+    name: "Creator Talk",
+    tagline: "A presenter talks to camera like a creator, then the product does the job on real screens.",
+    inspiredBy: "UGC ads on TikTok and Reels: selfie-framed talking heads, boxed hook text, fast cutaways to the app",
+    bestFor: "Reels and TikTok ads that explain one job TaxStreem does, presented by someone from the cast.",
+    length: [20, 45],
+    format: "9:16",
+    look: "taxstreem",
+    themes: "Light; the presenter's own picture carries the talk scenes.",
+    music: "Light creator-style bed at 95-110 BPM under the voice, or none.",
+    needs: "A presenter in the cast with a portrait and a voice; the product screens library for the cutaways.",
+    beats: [
+      { label: "Hook", seconds: "2-3", how: "talk, layout full, with a boxed hook line in sentence case (3-9 words) that names the pain; the presenter says the hook. The later talk scenes have no hook line: the captions carry them." },
+      { label: "Problem", seconds: "3-5", how: "talk, layout full: the problem in plain words, one or two short sentences." },
+      { label: "The product doing it", seconds: "6-10", how: "flow on phone screens while the voice continues (the task, a caption on each step), or talk with layout split or pip and the matching screen." },
+      { label: "Result", seconds: "2-4", how: "talk, layout full: the result in one line, said to camera." },
+      { label: "Close", seconds: "2.5-3", how: "cta with the logo, the pill and the URL; the presenter's last line is the call to action." },
+    ],
+    moves: ["selfie-framed talking head with a gentle punch-in", "boxed creator-style hook text", "cutaways to real product flows under the voice", "presenter in a corner window over the screen", "bold word-by-word captions"],
+    transitions: "cut between talk scenes and cutaways (on a sentence start); push into the cta.",
+    avoid: ["a presenter speaking as a customer or quoting results", "talk scenes longer than 9 seconds without a cutaway", "two presenters in one video", "removing the AI-generated tag"],
+  },
 ];
 
 export const BLUEPRINT_BY_ID = new Map(BLUEPRINTS.map((b) => [b.id, b]));

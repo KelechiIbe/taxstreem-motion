@@ -11,6 +11,7 @@ import type { SceneSpec, Theme } from "./types";
 import { flow } from "./flow";
 import { obituary, versus } from "./campaign";
 import { lottieScene, marquee, network, orbit } from "./motionkit";
+import { talk } from "./ugc";
 
 export interface MediaFrame {
   source: CanvasImageSource & { width: number; height: number };
@@ -3720,6 +3721,7 @@ export const TEMPLATES: Record<string, Template> = {
   orbit,
   marquee,
   lottie: lottieScene,
+  talk,
   sentence,
   verbs,
   doc,

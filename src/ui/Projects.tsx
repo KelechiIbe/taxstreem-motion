@@ -6,6 +6,7 @@ import { api, check, fileUrl, sb } from "../lib/supabase";
 import { AUDIENCE_BY_ID, AUDIENCES, PLATFORMS, PRODUCTS, VIDEO_TYPE_BY_ID, VIDEO_TYPES, type Brief, type VideoTypeId } from "../runtime/videotypes";
 import type { Format } from "../runtime/types";
 import { go, TopBar, type Me } from "./App";
+import { CastModal, loadCast, type CastRow } from "./Cast";
 
 interface ProjectRow {
   id: string;
@@ -128,6 +129,12 @@ function NewProject({ onClose }: { onClose: () => void }) {
   const [product, setProduct] = useState("");
   const [platform, setPlatform] = useState("");
   const [goal, setGoal] = useState("");
+  const [presenter, setPresenter] = useState("");
+  const [cast, setCast] = useState<CastRow[]>([]);
+  const [castOpen, setCastOpen] = useState(false);
+  useEffect(() => {
+    if (type === "ugc" && !castOpen) loadCast().then(setCast, () => {});
+  }, [type, castOpen]);
   const [autopilot, setAutopilot] = useState(true);
   const [showTemplates, setShowTemplates] = useState(false);
   const kind = type ? VIDEO_TYPE_BY_ID.get(type) : undefined;
@@ -165,7 +172,8 @@ function NewProject({ onClose }: { onClose: () => void }) {
     if (planning && !goal.trim() && !type) return setErr("Pick what you're making or write the brief.");
     setBusy(true);
     try {
-      const brief: Brief = { type: type ?? undefined, audience: audience || undefined, product: product || undefined, platform: platform || undefined, goal: goal.trim() || undefined, autopilot };
+      if (type === "ugc" && !presenter) throw new Error("Pick who presents (or add someone to the cast first).");
+      const brief: Brief = { type: type ?? undefined, audience: audience || undefined, product: product || undefined, platform: platform || undefined, goal: goal.trim() || undefined, autopilot, ...(type === "ugc" && presenter ? { presenter } : {}) };
       const row = check(
         await sb
           .from("motion_projects")
@@ -225,6 +233,24 @@ function NewProject({ onClose }: { onClose: () => void }) {
             </select>
           </label>
         </div>
+        {type === "ugc" && (
+          <div className="row gap wrap" style={{ alignItems: "flex-end" }}>
+            <label className="field grow">
+              <span>Who presents</span>
+              <select value={presenter} onChange={(e) => setPresenter(e.target.value)}>
+                <option value="">Pick a presenter</option>
+                {cast.map((m) => (
+                  <option key={m.id} value={m.id} disabled={!m.portrait || !m.voice_id}>
+                    {m.name} · {m.kind === "ai" ? "AI-made" : "real person"}
+                    {!m.portrait ? " (needs a photo)" : !m.voice_id ? " (needs a voice)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="button" className="btn small" onClick={() => setCastOpen(true)}>Cast</button>
+          </div>
+        )}
+        {castOpen && <CastModal onClose={() => setCastOpen(false)} />}
         <label className="field">
           <span>The brief</span>
           <textarea rows={3} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="What it should say or show, anything it must include or avoid. A line is enough; Claude fills in the rest from what it knows about TaxStreem." />

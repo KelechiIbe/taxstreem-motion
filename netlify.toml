@@ -16,6 +16,11 @@
   external_node_modules = ["ffmpeg-static"]
   included_files = ["node_modules/ffmpeg-static/**"]
 
+# motion-avatar cuts each take's stretch of the voiceover and makes web-friendly clips with the same ffmpeg
+[functions.motion-avatar]
+  external_node_modules = ["ffmpeg-static"]
+  included_files = ["node_modules/ffmpeg-static/**"]
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

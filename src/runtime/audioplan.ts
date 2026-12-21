@@ -45,6 +45,10 @@ export function mediaIds(spec: VideoSpec): Set<string> {
     if (Array.isArray(p.items)) p.items.forEach((it: any) => it && typeof it === "object" && MEDIA_KEYS.forEach((k) => add(it[k])));
     // flow scenes: the screens of the journey, as ids or {image, url}
     if (Array.isArray(p.screens)) p.screens.forEach((it: any) => (it && typeof it === "object" ? MEDIA_KEYS.forEach((k) => add(it[k])) : add(it)));
+    // talking scenes: the presenter's take, the portrait standing in for it, and the product beside it
+    add(p.take);
+    add(p.still);
+    add(p.screen);
     // Lottie animations: the lottie scene's own and any overlay
     add(p.lottie);
     if (p.overlay && typeof p.overlay === "object") add(p.overlay.lottie);

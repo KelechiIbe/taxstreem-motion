@@ -3,7 +3,7 @@ import { body, handle, HttpError, json } from "./_lib/http";
 import { requireUser } from "./_lib/db";
 import { getClaude, getKey } from "./_lib/keys";
 
-type Kind = "generate" | "review" | "script" | "import" | "imagegen" | "plan" | "produce";
+type Kind = "generate" | "review" | "script" | "import" | "imagegen" | "plan" | "produce" | "avatar";
 
 interface StartBody {
   projectId: string;
@@ -25,8 +25,8 @@ interface StartBody {
   via?: string;
 }
 
-const KINDS: Kind[] = ["generate", "review", "script", "import", "imagegen", "plan", "produce"];
-const LABELS: Record<Kind, string> = { generate: "Designing", review: "Reviewing frames", script: "Writing the script", import: "Importing stock", imagegen: "Making the image", plan: "Planning the video", produce: "Starting production" };
+const KINDS: Kind[] = ["generate", "review", "script", "import", "imagegen", "plan", "produce", "avatar"];
+const LABELS: Record<Kind, string> = { generate: "Designing", review: "Reviewing frames", script: "Writing the script", import: "Importing stock", imagegen: "Making the image", plan: "Planning the video", produce: "Starting production", avatar: "Making the presenter's takes" };
 
 export default handle(async (req) => {
   if (req.method !== "POST") throw new HttpError(405, "POST only");
@@ -36,7 +36,7 @@ export default handle(async (req) => {
   if (!KINDS.includes(b.kind)) throw new HttpError(400, "Unknown task");
   // fail fast when the key the task needs is missing
   if (b.kind === "import") await getKey(me.db, "pexels");
-  else if (b.kind === "imagegen") await getKey(me.db, "elevenlabs");
+  else if (b.kind === "imagegen" || b.kind === "avatar") await getKey(me.db, "elevenlabs");
   else await getClaude(me.db);
   if (b.kind === "imagegen" && !String(b.prompt ?? "").trim()) throw new HttpError(400, "Describe the image first.");
   if (b.kind === "import" && !b.item) throw new HttpError(400, "Pick something to import.");
@@ -71,7 +71,8 @@ export default handle(async (req) => {
     .single();
   if (error) throw new HttpError(500, error.message);
   const origin = new URL(req.url).origin;
-  const res = await fetch(`${origin}/.netlify/functions/motion-run`, {
+  // the presenter's takes run in their own background function (it carries ffmpeg)
+  const res = await fetch(`${origin}/.netlify/functions/${b.kind === "avatar" ? "motion-avatar" : "motion-run"}`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: req.headers.get("authorization") ?? "" },
     body: JSON.stringify({ jobId: job.id }),

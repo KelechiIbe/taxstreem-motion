@@ -14,6 +14,7 @@ import { knowledgeBlock, loadKnowledge, withKnowledge } from "./_lib/knowledge";
 import { generateImage, generateVideo, importStock, pexelsSearch, storeAsset, youtubeLinks, youtubeRef, type StoredAsset } from "./_lib/media";
 import { ensureKit, makeCustomSfx } from "./_lib/sfxgen";
 import { lottieForRequest } from "./_lib/lottie";
+import { castBlock, loadCast, prepareTalkScenes, takeKey, takeWindow, type CastMember } from "./_lib/cast";
 import { checkSpec } from "../../src/runtime/validate";
 import { mediaIds } from "../../src/runtime/audioplan";
 import { LOOK_BY_ID } from "../../src/runtime/looks";
@@ -86,6 +87,7 @@ export default async (req: Request) => {
     await update({ status: "running", message: job.kind === "review" ? "Looking at the rendered frames" : job.kind === "script" ? `Writing with ${MODEL()}` : `Designing with ${MODEL()}` });
     const cred = await getClaude(db);
     const kb = await loadKnowledge(db);
+    const cast = await loadCast(db).catch(() => [] as CastMember[]);
     const scriptSystem = withKnowledge(SCRIPT_SYSTEM, knowledgeBlock(kb, "script"));
     const buildSystem = withKnowledge(GENERATE_SYSTEM, knowledgeBlock(kb, "build"));
     const reviewSystem = withKnowledge(REVIEW_SYSTEM, knowledgeBlock(kb, "review"));
@@ -113,6 +115,8 @@ export default async (req: Request) => {
         brief.goal ? `What the team wants:\n${brief.goal}` : "",
         kind ? typeGuide(kind, project.format as Format) : `Kinds of video:\n${typeMenu()}`,
         `The screens library has ${screens.length} screens; the knowledge base's screens map lists them by product, area and key.`,
+        castBlock(cast),
+        (brief as any).presenter ? `The team picked the presenter "${(brief as any).presenter}" (put it in plan.presenter).` : "",
         `The team's own files on this video:\n${describeAssets(assets.filter((a) => a.project_id === project.id)) || "(none)"}`,
         project.plan ? `Current plan (revision ${project.plan.revision ?? 1}${project.plan.approvedAt ? ", approved" : ""}):\n${JSON.stringify(project.plan)}` : "There is no plan yet: write the first one.",
         `Today is ${new Date().toISOString().slice(0, 10)}.`,
@@ -160,7 +164,9 @@ export default async (req: Request) => {
         bp ? blueprintGuide(bp) : `The team hasn't picked a video template. Templates:\n${blueprintMenu()}`,
         `Pexels stock is ${pexelsOn ? "on: stock: requests in a spec are fetched automatically" : "off: don't use stock: requests; ask for envato: files in the script instead"}.`,
         ...(waiting.length && !isScript ? [`Envato files the script asks for that haven't been added yet (build those scenes without them): ${waiting.join("; ")}.`] : []),
-        `Assets you can use:\n${describeAssets(assets.filter((a) => !isScreen(a.meta) && a.meta?.library !== "sfx")) || "(none uploaded yet)"}`,
+        `Assets you can use:\n${describeAssets(assets.filter((a) => !hiddenAsset(a))) || "(none uploaded yet)"}`,
+        ...(cast.length ? [castBlock(cast)] : []),
+        ...(plan?.presenter ? [`The presenter for this video is "${plan.presenter}"${cast.find((m) => m.id === plan.presenter) ? ` (${cast.find((m) => m.id === plan.presenter)!.name})` : ""}: use them in every talk scene.`] : []),
         ...(screenFind.text ? [screenFind.text] : []),
         isScript
           ? script
@@ -211,6 +217,7 @@ export default async (req: Request) => {
       if (out.input.spec) {
         const aimed = await aimFlowSteps(db, out.input.spec, assets);
         const fetched = await resolveMedia(db, out.input.spec, project, target, (m) => update({ message: m }), cred);
+        fetched.problems.push(...prepareTalkScenes(out.input.spec, cast).problems);
         if (fetched.added) assets = await loadAssets();
         let checked = checkSpec(out.input.spec, idsFor(assets));
         const problems = [...fetched.problems, ...checked.errors];
@@ -235,6 +242,7 @@ export default async (req: Request) => {
             out = retry;
             aimed.splice(0, aimed.length, ...(await aimFlowSteps(db, retry.input.spec, assets)));
             const again = await resolveMedia(db, retry.input.spec, project, target, (m) => update({ message: m }), cred);
+            again.problems.push(...prepareTalkScenes(retry.input.spec, cast).problems);
             if (again.added) assets = await loadAssets();
             checked = checkSpec(retry.input.spec, idsFor(assets));
             checked.errors.push(...again.problems);
@@ -243,6 +251,9 @@ export default async (req: Request) => {
         }
         notes = [...checked.notes, ...fetched.notes, ...aimed];
         const spec = checked.spec;
+        // a take whose stretch of the voice no longer matches its scene is dropped (the portrait stands in until remade)
+        const staleTakes = dropStaleTakes(spec, assets);
+        if (staleTakes) notes.push(`${staleTakes} presenter take${staleTakes === 1 ? " is" : "s are"} out of date and will be remade.`);
         if (out.input.title) spec.title = String(out.input.title).slice(0, 120);
         // autopilot's own sound always reaches the video, even if the draft forgot it
         const sound = job.input?.sound as { voice?: string; music?: string } | undefined;
@@ -266,6 +277,11 @@ export default async (req: Request) => {
         if (fromScript || project.stage !== "video") await db.from("motion_projects").update({ stage: "video" }).eq("id", project.id);
       }
       await db.from("motion_messages").insert({ project_id: project.id, role: "assistant", content: out.input.reply || "Done.", data: { version: saved, notes, model: MODEL(), usage } });
+      // a presenter who talks gets their takes made from the voiceover, in the background
+      if (saved) {
+        const { data: now } = await db.from("motion_projects").select("spec").eq("id", project.id).single();
+        if ((now?.spec as VideoSpec | null)?.scenes?.some((sc) => sc.type === "talk" && !sc.props?.take)) await startTakes(req, db, project.id).catch((e) => console.error("takes", e));
+      }
       if (job.input?.autopilot && saved) {
         const waiting = (project.script?.scenes ?? []).flatMap((sc: ScriptScene) => (sc.media ?? []).filter((x) => /^envato:/i.test(x)));
         await db.from("motion_messages").insert({
@@ -291,7 +307,7 @@ export default async (req: Request) => {
         { type: "image", source: { type: "base64", media_type: "image/jpeg", data: sheet.toString("base64") } },
         {
           type: "text",
-          text: `Spec:\n${JSON.stringify(project.spec)}\n\nRenderer warnings:\n${(r.warnings ?? []).map((w: string) => `- ${w}`).join("\n") || "(none)"}\n\nAssets:\n${describeAssets(assets.filter((a) => (!isScreen(a.meta) || inSpecIds(project).has(a.id)) && a.meta?.library !== "sfx"))}${project.script?.approvedAt ? `\n\nApproved script:\n${JSON.stringify(project.script)}` : ""}`,
+          text: `Spec:\n${JSON.stringify(project.spec)}\n\nRenderer warnings:\n${(r.warnings ?? []).map((w: string) => `- ${w}`).join("\n") || "(none)"}\n\nAssets:\n${describeAssets(assets.filter((a) => (!isScreen(a.meta) || inSpecIds(project).has(a.id)) && a.meta?.library !== "sfx" && a.meta?.library !== "cast"))}${project.script?.approvedAt ? `\n\nApproved script:\n${JSON.stringify(project.script)}` : ""}`,
         },
       ];
       const out = await callTool<{ inspected: string[]; issues: any[]; verdict: string; summary: string; spec?: VideoSpec }>({
@@ -458,7 +474,9 @@ async function autopilotSound(db: SupabaseClient, project: any, say: (m: string)
   if (wantsVoice && script) {
     try {
       await say("Recording the voiceover");
-      const v = await pickVoice(db, key);
+      // a UGC video speaks in its presenter's voice
+      const presenter = plan.presenter ? (await loadCast(db)).find((m) => m.id === plan.presenter) : undefined;
+      const v = presenter?.voice_id ? { id: presenter.voice_id, name: presenter.voice_name || presenter.name, settings: undefined } : await pickVoice(db, key);
       if (!v) throw new Error("no voice available");
       const text = script.scenes.map((sc) => sc.vo?.trim()).filter(Boolean).join(" ");
       const a = await makeVoiceover(db, key, { projectId: project.id, text, voiceId: v.id, voiceName: v.name, settings: v.settings });
@@ -771,6 +789,41 @@ function cleanScript(raw: any, format: Format, prev: Script | null): Script {
     scenes,
     notes: raw?.notes ? String(raw.notes).slice(0, 1000) : undefined,
   };
+}
+
+/** Library rows Claude never picks as media: product screens are offered separately, the sound kit and cast portraits are the studio's. */
+function hiddenAsset(a: Asset) {
+  return isScreen(a.meta) || a.meta?.library === "sfx" || a.meta?.library === "cast";
+}
+
+/** Clears takes made for a different stretch of the voice, presenter or voiceover. Returns how many. */
+function dropStaleTakes(spec: VideoSpec, assets: Asset[]): number {
+  const voice = assets.find((a) => a.id === spec.audio?.voice);
+  const dur = Number(voice?.meta?.duration) || 0;
+  let n = 0;
+  spec.scenes.forEach((sc, i) => {
+    if (sc.type !== "talk" || !sc.props?.take) return;
+    const take = assets.find((a) => a.id === sc.props.take);
+    const want = voice ? takeKey(String(sc.props.presenter), voice.id, takeWindow(spec, i, dur)) : "";
+    if (!take || take.meta?.take?.key !== want) {
+      delete sc.props.take;
+      n++;
+    }
+  });
+  return n;
+}
+
+/** Hands the presenter's takes to motion-avatar (a background function with ffmpeg). */
+async function startTakes(req: Request, db: SupabaseClient, projectId: string): Promise<string> {
+  const { data: job, error } = await db.from("motion_jobs").insert({ project_id: projectId, kind: "avatar", status: "queued", message: "Making the presenter's takes", input: { projectId } }).select("id").single();
+  if (error) throw new Error(error.message);
+  const res = await fetch(`${new URL(req.url).origin}/.netlify/functions/motion-avatar`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: req.headers.get("authorization") ?? "" },
+    body: JSON.stringify({ jobId: job.id }),
+  });
+  if (res.status >= 400) await db.from("motion_jobs").update({ status: "error", message: `Couldn't start the takes (${res.status}).` }).eq("id", job.id);
+  return job.id;
 }
 
 async function saveVersion(db: SupabaseClient, project: any, spec: VideoSpec, source: string, note: string): Promise<number> {

@@ -91,6 +91,19 @@ export function checkSpec(input: unknown, ctx: { imageIds: Set<string>; audioIds
     if ((type === "network" && !Array.isArray(props.inputs)) || ((type === "orbit" || type === "marquee") && !Array.isArray(props.items))) {
       errors.push(`Scene "${id}" (${type}) needs props.${type === "network" ? "inputs" : "items"}.`);
     }
+    if (type === "talk") {
+      if (!String(props.presenter ?? "").trim()) errors.push(`Scene "${id}" (talk) needs props.presenter: the id of someone in the cast.`);
+      if (props.layout !== undefined && !["full", "split", "pip"].includes(props.layout)) {
+        notes.push(`Scene "${id}": talk layout "${props.layout}" isn't full, split or pip; using full.`);
+        props.layout = "full";
+      }
+      if ((props.layout === "split" || props.layout === "pip") && !props.screen) {
+        notes.push(`Scene "${id}": a ${props.layout} talk scene needs props.screen (a product screen); using full.`);
+        props.layout = "full";
+      }
+      if (props.screen) checkMedia(id, props.screen, "props.screen", false);
+      for (const k of ["take", "still"] as const) if (props[k] && !ctx.imageIds.has(props[k]) && !ctx.videoIds?.has(props[k])) delete props[k];
+    }
     if (type === "obituary") {
       if (!String(props.name ?? "").trim()) errors.push(`Scene "${id}" (obituary) needs props.name: the habit being buried, e.g. "The Paper Ledger".`);
       if (props.media) checkMedia(id, props.media, "props.media", false);
@@ -194,8 +207,10 @@ export function checkSpec(input: unknown, ctx: { imageIds: Set<string>; audioIds
     ...(audio ? { audio } : {}),
     ...(raw.captions ? { captions: { enabled: !!raw.captions.enabled, style: raw.captions.style === "bold" ? "bold" : "box" } } : {}),
     ...(raw.brandBug ? { brandBug: true } : {}),
-    ...(raw.snapToBeats ? { snapToBeats: true } : {}),
+    // a talking presenter's takes are cut from the voice at fixed times, so their cuts can't move to the beat
+    ...(raw.snapToBeats && !scenes.some((sc) => sc.type === "talk") ? { snapToBeats: true } : {}),
   };
+  if (raw.snapToBeats && scenes.some((sc) => sc.type === "talk")) notes.push("Cuts aren't snapped to beats in a video with a talking presenter: the takes are cut from the voice at fixed times.");
   const total = scenes.reduce((a, s) => a + s.duration, 0);
   if (total > 180) errors.push(`The video is ${Math.round(total)}s long; keep it under 3 minutes.`);
   return { spec, errors, notes };
