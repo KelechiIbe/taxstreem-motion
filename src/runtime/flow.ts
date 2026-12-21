@@ -19,6 +19,7 @@
 import * as D from "./draw";
 import type { Ctx } from "./draw";
 import { clamp, ease, formatNumber, lerp, remap, spring, springSteps } from "./lib";
+import * as FX from "./fx";
 import { M, arr, clipShell, deviceShell, frameAspect, headColors, riseWords, scaleAbout, shellIsland, sp, spCalm, str, type FrameKind, type SceneCtx, type Shell, type Template } from "./scenes";
 
 interface Box {
@@ -52,6 +53,12 @@ interface Step {
   parts?: Box[];
   /** scroll: where the page comes to rest, 0 (top) to 1 (bottom). */
   scrollTo?: number;
+  /** count: "roll" rolls every digit in its own column (an odometer) instead of counting the whole figure. */
+  digits?: "roll";
+  /** lift and point: a border beam of light travels round the part. */
+  beam?: boolean;
+  /** count: when the drawn figure hands back to the screenshot's own pixels. */
+  handover?: number;
 }
 
 interface Go {
@@ -166,6 +173,8 @@ export function planFlow(p: Record<string, any>, d: number): Plan {
       decimals: clamp(Math.round(num(s.decimals)), 0, 4),
       until: 0,
       zoom: s.zoom !== undefined && Number.isFinite(+s.zoom) ? clamp(+s.zoom, 1, 3) : undefined,
+      digits: s.digits === "roll" ? "roll" : undefined,
+      beam: s.beam === true ? true : undefined,
     };
     if (kind === "assemble") {
       const parts = arr(s.parts).map(toBox).filter((b): b is Box => !!b);
@@ -198,6 +207,11 @@ export function planFlow(p: Record<string, any>, d: number): Plan {
     const def =
       st.kind === "toast" ? st.at + 2.6 : st.kind === "lift" ? Math.min(st.at + 2.2, clear) : st.kind === "point" ? Math.min(st.at + 2.4, clear) : st.kind === "assemble" ? st.at + 1.4 : st.at + 0.6;
     st.until = Number.isFinite(given) && given > st.at ? given : Math.max(st.at + 0.8, def);
+    if (st.kind === "count") {
+      // a lift redraws the part from the picture and a screen change takes it away, so the figure is handed back first
+      const redraw = steps.slice(k + 1).find((x) => x.screen === st.screen && (x.kind === "lift" || x.kind === "go"));
+      st.handover = Math.max(st.at + 1.25, Math.min(st.at + 1.55, redraw ? redraw.at - 0.25 : Infinity));
+    }
   }
   captions.sort((a, b) => a.at - b.at);
   return { screens, steps, goes, captions };
@@ -216,6 +230,8 @@ interface Line {
   bgL: string;
   bgR: string;
   align: "left" | "right";
+  /** Each separate glyph of the line, left to right, as [x0, x1] in image pixels (a figure's characters). */
+  glyphs: [number, number][];
 }
 
 const lineCache = new Map<string, Line | null>();
@@ -423,7 +439,17 @@ function measureLine(img: Img, box: Box, mode: "number" | "field"): Line | null 
   const align = mode === "number" && rightGap < leftGap * 0.5 && rightGap < 0.22 * w ? "right" : "left";
   const toX = (v: number) => X + v / f;
   const toY = (v: number) => Y + v / f;
-  return { x0: toX(x0), x1: toX(x1 + 1), top: toY(pick.top), base: toY(pick.base), bottom: toY(pick.bottom + 1), ink: rgbStr(ink), bgL: rgbStr(bgL), bgR: rgbStr(bgR), align };
+  // the separate glyphs (columns of ink with clear space between), so a drawn figure can sit on the picture's own
+  // character positions
+  const glyphs: [number, number][] = [];
+  for (let x = x0; x <= x1; x++) {
+    let any = 0;
+    for (let y = pick.top; y <= pick.bottom && !any; y++) any = inkAt[y * w + x];
+    const g = glyphs[glyphs.length - 1];
+    if (any && g && g[1] === x - 1) g[1] = x;
+    else if (any) glyphs.push([x, x]);
+  }
+  return { x0: toX(x0), x1: toX(x1 + 1), top: toY(pick.top), base: toY(pick.base), bottom: toY(pick.bottom + 1), ink: rgbStr(ink), bgL: rgbStr(bgL), bgR: rgbStr(bgR), align, glyphs: glyphs.map(([a, b]) => [toX(a), toX(b + 1)] as [number, number]) };
 }
 
 /** The colour just outside a box (what shows round a button while it is pressed smaller). */
@@ -1121,7 +1147,7 @@ function drawCount(c: SceneCtx, ctx: Ctx, st: Step, img: Img, id: string, pl: Pl
   const { t } = c;
   const roll = 1.25;
   const land = st.at + roll;
-  const handover = land + 0.3;
+  const handover = st.handover ?? land + 0.3;
   if (t > handover + 0.2) return;
   const line = findLine(img, id, st.box!, "number");
   if (!line) return;
@@ -1152,12 +1178,27 @@ function drawCount(c: SceneCtx, ctx: Ctx, st: Step, img: Img, id: string, pl: Pl
   const baseY = pl.dy + line.base * k;
   const ax = line.align === "right" ? X1 : X0;
   ctx.translate(ax, baseY);
-  ctx.scale(bump, bump);
   ctx.font = `600 ${size}px Inter`;
   ctx.textAlign = line.align;
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = line.ink;
-  ctx.fillText(txt, 0, 0);
+  // the product's font spaces figures differently from Inter, so the drawn characters sit on the picture's own
+  // character positions when it shows one glyph per character (otherwise the figure is stretched to its width):
+  // handing back to the picture's pixels then shows no double image
+  const fin = formatNumber(st.value, { decimals: st.decimals, prefix: st.prefix, suffix: st.suffix });
+  const centres = line.glyphs.length === [...fin].length ? line.glyphs.map(([a, b]) => (pl.dx + ((a + b) / 2) * k - ax) / bump) : undefined;
+  const finW = ctx.measureText(fin).width;
+  const fit = finW > 0 ? (X1 - X0) / finW : 1;
+  const sx = !centres && fit > 0.85 && fit < 1.15 ? fit : 1;
+  ctx.scale(bump * sx, bump);
+  if (st.digits === "roll") {
+    // every digit rolls in its own column, landing on the final figure (fx.ts)
+    const pv = st.from + (st.value - st.from) * (t - 1 / 30 < st.at ? 0 : ease.outQuart((t - 1 / 30 - st.at) / roll));
+    FX.odometer(ctx, fin, Math.abs(v), 0, 0, size, line.ink, line.align, { prev: Math.abs(pv), centres });
+  } else if (centres && [...txt].length === centres.length) {
+    ctx.textAlign = "center";
+    [...txt].forEach((ch, n) => ctx.fillText(ch, centres[n], 0));
+  } else ctx.fillText(txt, 0, 0);
   ctx.restore();
 }
 
@@ -1290,8 +1331,10 @@ function drawPoint(c: SceneCtx, ctx: Ctx, st: Step, pl: Place) {
   D.rrect(ctx, b.x - pad, b.y - pad, b.w + 2 * pad, b.h + 2 * pad, 16 * u);
   ctx.strokeStyle = pal.callout;
   ctx.lineWidth = 4 * u;
+  ctx.globalAlpha *= st.beam ? 0.35 : 1;
   ctx.stroke();
   ctx.restore();
+  if (st.beam) FX.borderBeam(ctx, b.x - pad, b.y - pad, b.w + 2 * pad, b.h + 2 * pad, 16 * u, t - st.at, { u, period: 2.2, width: 4, alpha: a });
   if (st.label) label(c, ctx, st.label, b, sp(t - (st.at + 0.3), 0.6) * a, pl.ui ?? 1, pl.view);
 }
 
@@ -1329,6 +1372,8 @@ function drawLift(c: SceneCtx, ctx: Ctx, st: Step, img: Img, pl: Place) {
   const sb = st.box!;
   ctx.drawImage(img, sb.x * img.width, sb.y * img.height, sb.w * img.width, sb.h * img.height, x, y, w, h);
   ctx.restore();
+  // Magic UI's border beam: light running round the lifted part
+  if (st.beam && lp > 0.3) FX.borderBeam(ctx, x, y, w, h, r, t - st.at, { u, period: 2.4, width: 3, alpha: clamp((lp - 0.3) / 0.5) });
   if (st.label) label(c, ctx, st.label, { x, y, w, h }, sp(t - (st.at + 0.35), 0.6) * clamp(1 - spCalm(t - st.until + 0.1, 0.25)) * lp, pl.ui ?? 1, pl.view);
 }
 

@@ -5,7 +5,7 @@ import { api, check, fileUrl, sb, upload } from "./supabase";
 export interface AssetRow {
   id: string;
   project_id: string | null;
-  kind: "image" | "audio" | "voice" | "video" | "reference" | "document";
+  kind: "image" | "audio" | "voice" | "video" | "reference" | "document" | "lottie";
   name: string;
   path: string;
   mime: string;
@@ -48,6 +48,29 @@ export async function uploadImage(projectId: string, file: File): Promise<AssetR
   return row as AssetRow;
 }
 
+/** Uploads a Lottie animation (.json) the team already has. */
+export async function uploadLottie(projectId: string, file: File): Promise<AssetRow> {
+  const text = await file.text();
+  let json: any;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error("That .json file isn't valid JSON.");
+  }
+  if (!Array.isArray(json?.layers)) throw new Error("That .json file isn't a Lottie animation (no layers).");
+  const fps = Number(json.fr) || 30;
+  const frames = Math.max(1, (Number(json.op) || 0) - (Number(json.ip) || 0));
+  const path = `motion/${projectId}/lottie-${uid()}.json`;
+  await upload(path, new Blob([text], { type: "application/json" }), "application/json");
+  return check(
+    await sb
+      .from("motion_assets")
+      .insert({ project_id: projectId, kind: "lottie", name: file.name, path, mime: "application/json", meta: { width: Number(json.w) || 512, height: Number(json.h) || 512, fps, frames, duration: Math.round((frames / fps) * 100) / 100, source: "upload" } })
+      .select("*")
+      .single(),
+  ) as AssetRow;
+}
+
 /** Uploads music (with tempo and beats) or a recorded voiceover (then transcribed for timings). */
 export async function uploadAudio(projectId: string, file: File, kind: "audio" | "voice"): Promise<AssetRow> {
   const buf = await decodeFile(file);
@@ -82,5 +105,6 @@ export async function removeAsset(a: AssetRow) {
   if (a.meta?.library === "screens") throw new Error("Product screens belong to the whole team's library; they are replaced by importing a newer library.");
   check(await sb.from("motion_assets").delete().eq("id", a.id));
   const paths = [...new Set([a.path, a.meta?.preview, a.meta?.poster, a.meta?.sheet, a.meta?.textPath, a.meta?.licence?.certificate].filter(Boolean))] as string[];
+  // a Lottie's preview sits beside it too (lottie-…-preview.png), already in meta.preview
   await sb.storage.from("media").remove(paths);
 }

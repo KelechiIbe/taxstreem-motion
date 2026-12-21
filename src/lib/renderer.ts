@@ -17,6 +17,7 @@ export class Renderer {
   private ready: Promise<void>;
   private sent = new Set<string>();
   private videos = new Set<string>();
+  private lotties = new Set<string>();
   onWarnings: (w: string[]) => void = () => {};
 
   constructor() {
@@ -63,6 +64,16 @@ export class Renderer {
   sendVideo(id: string, blob: Blob, t = 0): Promise<{ ok: boolean; duration?: number; width?: number; height?: number; hasAudio?: boolean; message?: string }> {
     this.videos.add(id);
     return this.call({ type: "video", assetId: id, blob, t });
+  }
+
+  hasLottie(id: string) {
+    return this.lotties.has(id);
+  }
+
+  /** Hands a Lottie animation (its JSON text) to the worker. */
+  sendLottie(id: string, data: string, t = 0): Promise<{ ok: boolean; message?: string }> {
+    this.lotties.add(id);
+    return this.call({ type: "lottie", assetId: id, data, t });
   }
 
   sendImages(images: Record<string, ImageBitmap>, t = 0) {

@@ -3,12 +3,14 @@
 // style, spring timing), so one template serves every style. One idea per scene.
 
 import * as D from "./draw";
+import * as FX from "./fx";
 import { type Ctx, type LaidWord, type Palette, type Stage, type TextLayout } from "./draw";
 import { clamp, ease, formatNumber, lerp, remap, rng, spring, springSteps, tween } from "./lib";
 import type { Entry } from "./looks";
 import type { SceneSpec, Theme } from "./types";
 import { flow } from "./flow";
 import { obituary, versus } from "./campaign";
+import { lottieScene, marquee, network, orbit } from "./motionkit";
 
 export interface MediaFrame {
   source: CanvasImageSource & { width: number; height: number };
@@ -32,6 +34,10 @@ export interface SceneCtx {
   /** Size and length of a media asset (duration 0 for stills), or null when it isn't loaded. */
   mediaInfo(id: string | undefined): { width: number; height: number; duration: number; video: boolean } | null;
   warn(msg: string): void;
+  /** Draws a Lottie animation at `seconds` into it, fitted in `box`; false when it isn't loaded (yet). */
+  lottie?(ctx: Ctx, id: string, seconds: number, box: { x: number; y: number; w: number; h: number }, o?: { loop?: boolean; recolor?: string; hold?: boolean }): boolean;
+  /** Size and length of a Lottie asset, or null. */
+  lottieInfo?(id: string): { width: number; height: number; duration: number } | null;
 }
 
 export type Template = (c: SceneCtx) => void;
@@ -91,12 +97,16 @@ function typewriter(c: SceneCtx, l: TextLayout, start: number, o: WordOpts, cps 
 }
 
 /** One word entering with the look's entry style. p is its spring progress. */
-function wordEntry(c: SceneCtx, l: TextLayout, w: LaidWord, p: number, o: WordOpts, entry: Entry) {
+function wordEntry(c: SceneCtx, l: TextLayout, w: LaidWord, p: number, o: WordOpts, entry: Entry, since = 99) {
   const { ctx } = c;
   if (p <= 0.001) return;
   ctx.save();
   ctx.globalAlpha *= clamp(p * 1.5) * alphaOf(w, o);
   const col = colorOf(w, o);
+  // scene text effects on highlighted words (fx.ts): a marker under, scrambled glyphs, a shimmer or underline over
+  const txt = FX.wordText(w, since);
+  let dx = 0;
+  let dy = 0;
   if (entry === "pop") {
     const cx = w.x + w.w / 2;
     const cy = w.y - l.size * 0.35;
@@ -104,16 +114,20 @@ function wordEntry(c: SceneCtx, l: TextLayout, w: LaidWord, p: number, o: WordOp
     ctx.translate(cx, cy);
     ctx.scale(k, k);
     ctx.translate(-cx, -cy);
-    D.drawWord(ctx, l, w, col, 0, (1 - p) * l.size * 0.25);
+    dy = (1 - p) * l.size * 0.25;
   } else if (entry === "blur") {
     const b = (1 - clamp(p)) * l.size * 0.16;
     if (b > 0.4) ctx.filter = `blur(${b.toFixed(1)}px)`;
-    D.drawWord(ctx, l, w, col, 0, (1 - p) * l.size * 0.22);
+    dy = (1 - p) * l.size * 0.22;
   } else if (entry === "slide") {
-    D.drawWord(ctx, l, w, col, -(1 - p) * l.size * 1.1, 0);
+    dx = -(1 - p) * l.size * 1.1;
   } else {
-    D.drawWord(ctx, l, w, col, 0, (1 - p) * l.size * 0.95);
+    dy = (1 - p) * l.size * 0.95;
   }
+  FX.wordUnder(ctx, l, w, since, col);
+  D.drawWord(ctx, l, w, col, dx, dy, txt);
+  ctx.filter = "none";
+  FX.wordOver(ctx, l, w, since, col, dx, dy);
   ctx.restore();
 }
 
@@ -133,7 +147,7 @@ export function riseWords(c: SceneCtx, l: TextLayout, start: number, o: WordOpts
       ctx.rect(line.x - pad, line.y - l.size * 1.02, line.width + pad * 2, l.size * 1.34);
       ctx.clip();
     }
-    for (const w of line.words) wordEntry(c, l, w, sp(t - (start + w.index * st), o.settle ?? 0.75, bounce), o, entry);
+    for (const w of line.words) wordEntry(c, l, w, sp(t - (start + w.index * st), o.settle ?? 0.75, bounce), o, entry, t - (start + w.index * st));
     ctx.restore();
   }
   return start + l.words.length * st;
@@ -154,7 +168,7 @@ function typeWords(c: SceneCtx, l: TextLayout, start: number, o: WordOpts & { pe
       D.drawWord(ctx, l, w, colorOf(w, o), 0, (1 - p) * l.size * 0.18);
       ctx.restore();
     } else {
-      wordEntry(c, l, w, sp(t - start - w.index * per, 0.55, entry === "pop" ? 0.28 : 0), o, entry === "slide" ? "slide" : entry);
+      wordEntry(c, l, w, sp(t - start - w.index * per, 0.55, entry === "pop" ? 0.28 : 0), o, entry === "slide" ? "slide" : entry, t - start - w.index * per);
     }
   }
   return start + l.words.length * per;
@@ -228,10 +242,13 @@ export function headerBlock(c: SceneCtx, x: number, y: number, maxW: number, o: 
 /** Browser chrome and other product-UI colours: always the light app, whatever the look. */
 export const UI = { bar: D.BRAND.surface1, line: D.BRAND.line, quiet: D.BRAND.ink400, muted: D.BRAND.ink500 };
 
+/** Backdrops whose light falls on the centre of the frame: text under them centres unless the scene says otherwise. */
+const centredLight = (p: any) => p?.backdrop === "lamp" || p?.backdrop === "spotlight";
+
 const title: Template = (c) => {
   const { ctx, s, p, pal, t } = c;
   const u = s.u;
-  const align: "left" | "center" = p.align === "center" ? "center" : s.landscape ? "left" : (p.align ?? "left");
+  const align: "left" | "center" = p.align === "center" || (!p.align && centredLight(p)) ? "center" : s.landscape ? "left" : (p.align ?? "left");
   const maxW = s.landscape ? s.safe.w * 0.74 : s.safe.w;
   const x = align === "center" ? s.W / 2 : s.safe.x;
   const size = (s.portrait ? 118 : s.landscape ? 124 : 100) * u;
@@ -282,7 +299,7 @@ const STOP = new Set("a an and are as at be but by can for from has have how in 
 const statement: Template = (c) => {
   const { ctx, s, p, pal } = c;
   const u = s.u;
-  const align: "left" | "center" = p.align === "center" ? "center" : "left";
+  const align: "left" | "center" = p.align === "center" || (!p.align && centredLight(p)) ? "center" : "left";
   const maxW = s.landscape ? s.safe.w * 0.7 : s.safe.w;
   const x = align === "center" ? s.W / 2 : s.safe.x;
   const size = (s.portrait ? 82 : s.landscape ? 76 : 70) * u;
@@ -389,7 +406,15 @@ const stat: Template = (c) => {
   }
   const numP = sp(t - 0.2, 0.8);
   withFade(ctx, numP, 40 * u, () => {
-    drawNumber(ctx, fmt(cur), finalTxt, x, y + size * 0.78, size, 600, pal.highlight.startsWith("grad:") ? pal.highlight : pal.fg, pal.accent, align, prefix, suffix);
+    if (p.roll === "digits") {
+      // Animate UI's sliding number: every digit rolls in its own column (fx.ts)
+      D.setFont(ctx, 600, size, -0.035, "display");
+      const ft = D.upperFor("display") ? finalTxt.toUpperCase() : finalTxt;
+      const body = D.paint(ctx, pal.highlight.startsWith("grad:") ? pal.highlight : pal.fg, x - size * 3, y, x + size * 3, y + size);
+      const aff = D.paint(ctx, pal.accent, x - size * 3, y, x + size * 3, y + size);
+      const prevV = lerp(from, value, ease.outExpo((t - 1 / 30 - 0.35) / 1.7));
+      FX.odometer(ctx, ft, Math.abs(cur) / unit, x, y + size * 0.78, size, body, align, { prev: Math.abs(prevV) / unit, prefix: prefix.length, suffix: suffix.length + (compact && unit > 1 ? unitLabel.length : 0), affix: aff });
+    } else drawNumber(ctx, fmt(cur), finalTxt, x, y + size * 0.78, size, 600, pal.highlight.startsWith("grad:") ? pal.highlight : pal.fg, pal.accent, align, prefix, suffix);
   });
   y += size * 0.9 + 40 * u;
   const lab = D.layoutText(ctx, str(p.label), x, y, { maxWidth: maxW, size: label.size, minSize: label.size, weight: 500, maxLines: 99, align, lineHeight: 1.18, role: "body" });
@@ -1272,7 +1297,9 @@ const cta: Template = (c) => {
   const clickAt = p.click ? Math.max(end + 1.2, d - 1.1) : Infinity;
   const press = 1 - 0.06 * clamp(1 - Math.abs(t - clickAt) / 0.12);
   withFade(ctx, pp, 0, () => {
-    D.pill(ctx, cx, y, pillH, str(p.cta, "Start now"), pal.pillFill, pal.pillFg, { align: "center", glow: true, u, scale: (0.86 + 0.14 * pp) * press });
+    const pw = D.pill(ctx, cx, y, pillH, str(p.cta, "Start now"), pal.pillFill, pal.pillFg, { align: "center", glow: true, u, scale: (0.86 + 0.14 * pp) * press });
+    // a band of light crosses the button once it has settled, then every few seconds (fx.ts)
+    if (p.shine !== false && pp > 0.95) FX.shine(ctx, cx - pw / 2, y, pw, pillH, (pillH / 2) * clamp(D.activeLook().radius * 1.6, 0.3, 1), t - end - 0.9, { period: 3.2, strength: 0.8 });
   });
   if (p.click) {
     const tx = cx + 60 * u;
@@ -2515,11 +2542,18 @@ function layBlock(c: SceneCtx, tk: Tok[], size: number, maxW: number, maxLines: 
 }
 
 /** Draws one token at (x, baseline y). */
-function drawTok(c: SceneCtx, t: Tok, x: number, y: number, size: number, color: string, weight = 500) {
+function drawTok(c: SceneCtx, t: Tok, x: number, y: number, size: number, color: string, weight = 500, since = c.t) {
   const { ctx, pal, s } = c;
   const u = s.u;
   if (t.kind === "word") {
-    D.text(ctx, t.text, x, y, size, weight, color, "left", -0.02, ROLE);
+    if (!t.accent) D.text(ctx, t.text, x, y, size, weight, color, "left", -0.02, ROLE);
+    else {
+      // accent words take the scene's text effect (fx.ts)
+      const w = D.measure(ctx, t.text, size, weight, -0.02, ROLE);
+      FX.fxUnder(ctx, x, y, w, size, color, since);
+      D.text(ctx, FX.fxText(t.text, since), x, y, size, weight, color, "left", -0.02, ROLE);
+      FX.fxOver(ctx, D.upperFor(ROLE) ? t.text.toUpperCase() : t.text, x, y, w, size, color, since, () => D.setFont(ctx, weight, size, -0.02, ROLE));
+    }
   } else if (t.kind === "icon") {
     D.icon(ctx, D.hasIcon(t.text) ? t.text : "sparkles", x, y - size * 0.78, size * 0.9, D.solid(pal.highlight === pal.fg ? pal.accent : pal.highlight), 1, 2);
   } else if (t.kind === "logo") {
@@ -2916,7 +2950,7 @@ function wordsIn(c: SceneCtx, blk: Block, align: "left" | "center", top: number,
         ctx.globalAlpha *= clamp(q * 1.5);
         const bl = (1 - clamp(q)) * blk.size * 0.14;
         if (bl > 0.5) ctx.filter = `blur(${bl.toFixed(1)}px)`;
-        drawTok(c, it, x, top + L.y + (1 - q) * blk.size * 0.3, blk.size, it.accent ? acc : fg);
+        drawTok(c, it, x, top + L.y + (1 - q) * blk.size * 0.3, blk.size, it.accent ? acc : fg, 500, t - start - it.i * st);
         ctx.restore();
       }
       x += it.w + gap;
@@ -3682,6 +3716,10 @@ export const TEMPLATES: Record<string, Template> = {
   flow,
   obituary,
   versus,
+  network,
+  orbit,
+  marquee,
+  lottie: lottieScene,
   sentence,
   verbs,
   doc,

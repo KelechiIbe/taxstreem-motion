@@ -3,10 +3,12 @@
 // code drives the live preview, frame review and the MP4 export.
 
 import * as D from "./draw";
+import * as FX from "./fx";
 import { type Ctx, type Stage } from "./draw";
 import { clamp, ease, hashString, spring } from "./lib";
 import { colorwayFor, getLook, type Colorway, type Look } from "./looks";
-import { TEMPLATES, type MediaFrame } from "./scenes";
+import { TEMPLATES, type MediaFrame, type SceneCtx } from "./scenes";
+import { drawOverlay } from "./motionkit";
 import type { SceneSpec, SceneTiming, Theme, TransitionKind, VideoSpec, Word } from "./types";
 
 /** Decoded video frames, provided by the worker or the lab page. */
@@ -18,9 +20,16 @@ export interface VideoSource {
   size(id: string): { width: number; height: number } | null;
 }
 
+/** Lottie animations, drawn frame by frame (runtime/lottie.ts in the worker and the lab). */
+export interface LottieSource {
+  draw(ctx: Ctx, id: string, seconds: number, box: { x: number; y: number; w: number; h: number }, o?: { loop?: boolean; recolor?: string; hold?: boolean }): boolean;
+  info(id: string): { width: number; height: number; duration: number } | null;
+}
+
 export interface Env {
   images: Map<string, ImageBitmap>;
   video?: VideoSource;
+  lottie?: LottieSource;
   /** Voiceover word timings (seconds from the start of the voice file). */
   words?: Word[];
   /** Music beat times (seconds into the music file). */
@@ -114,13 +123,15 @@ export class Composition {
     const theme = sc.theme ?? this.theme;
     const s = this.sceneStage;
     ctx.save();
-    D.background(ctx, this.stage, theme, { t: tm.start + local, seed: hashString(sc.id || String(i)) % 7, pattern: sc.props?.pattern !== false });
+    D.background(ctx, this.stage, theme, { t: tm.start + local, seed: hashString(sc.id || String(i)) % 7, pattern: sc.props?.pattern !== false && !sc.props?.backdrop });
+    if (typeof sc.props?.backdrop === "string") FX.backdrop(ctx, this.stage, theme, sc.props.backdrop, { t: local, d: tm.duration, seed: hashString(sc.id || String(i)) % 97, at: sc.props.backdropAt, intensity: sc.props.backdropIntensity });
+    FX.setTextFx(sc.props?.textFx);
     sceneCamera(ctx, s, sc.props ?? {}, local, tm.duration);
     const env = this.env;
     const tpl = TEMPLATES[sc.type];
     if (tpl) {
       try {
-        tpl({
+        const sctx: SceneCtx = {
           ctx,
           s,
           t: local,
@@ -153,7 +164,13 @@ export class Composition {
             return null;
           },
           warn: (m) => this.warn(m),
-        });
+          lottie: env.lottie ? (g, id, sec, box, o) => env.lottie!.draw(g, id, sec, box, o) : undefined,
+          lottieInfo: env.lottie ? (id) => env.lottie!.info(id) : undefined,
+        };
+        // a Lottie overlay sits behind the words and cards (so it never hides them) unless it asks to be in front
+        if (sc.props?.overlay) drawOverlay(sctx, sc.props.overlay, "behind");
+        tpl(sctx);
+        if (sc.props?.overlay) drawOverlay(sctx, sc.props.overlay, "front");
       } catch (e) {
         this.warn(`Scene "${sc.id}" failed to draw: ${(e as Error).message}`);
       }
@@ -540,6 +557,17 @@ export async function renderSettled(comp: Composition, ctx: Ctx, t: number, vide
     await video.fill();
     comp.render(ctx, t);
   }
+}
+
+/** Several fillers (video frames, Lottie players) as one. */
+export function fillers(...list: (FrameFiller | undefined | null)[]): FrameFiller {
+  const all = list.filter(Boolean) as FrameFiller[];
+  return {
+    hasMisses: () => all.some((f) => f.hasMisses()),
+    fill: async () => {
+      await Promise.all(all.filter((f) => f.hasMisses()).map((f) => f.fill()));
+    },
+  };
 }
 
 /** Tiles frames into one labelled contact sheet image for visual review. */

@@ -369,3 +369,83 @@ export function EnvatoModal({ initial, onClose, onAdd }: { initial?: { query?: s
     </Modal>
   );
 }
+
+// ---------------------------------------------------------------- LottieFiles
+
+interface LottieHit {
+  id: number;
+  name: string;
+  url: string;
+  json: string;
+  preview: string | null;
+  gif: string | null;
+  author: string;
+}
+
+/** Searches the free LottieFiles library and adds animations to the video (recoloured to its colours when drawn). */
+export function LottieModal({ projectId, onClose, onAdded }: { projectId: string; onClose: () => void; onAdded: (row: any) => void }) {
+  const [query, setQuery] = useState("");
+  const [items, setItems] = useState<LottieHit[] | null>(null);
+  const [next, setNext] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState<number | null>(null);
+  const [added, setAdded] = useState<Set<number>>(new Set());
+  const [err, setErr] = useState<string | null>(null);
+  const search = async (more = false) => {
+    if (!query.trim()) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await api<{ items: LottieHit[]; next: string | null }>("motion-lottie", { action: "search", query, after: more ? next : null });
+      setItems(more ? [...(items ?? []), ...r.items] : r.items);
+      setNext(r.next);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+    setBusy(false);
+  };
+  const add = async (it: LottieHit) => {
+    setAdding(it.id);
+    setErr(null);
+    try {
+      const row = await api<any>("motion-lottie", { action: "import", item: it, projectId });
+      onAdded(row);
+      setAdded((s) => new Set(s).add(it.id));
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+    setAdding(null);
+  };
+  return (
+    <Modal title="Lottie animations" onClose={onClose} wide>
+      <div className="row wrap">
+        <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && search()} placeholder="e.g. success check, confetti, invoice, bank transfer, calendar" style={{ flex: 1, minWidth: 240 }} />
+        <button className="btn primary small" disabled={busy || !query.trim()} onClick={() => search()}>{busy ? "Searching…" : "Search"}</button>
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>Free animations from LottieFiles. They play frame by frame in the video and take the video's colours unless a scene says otherwise. Add one, then ask Claude to use it (a scene of its own, or over another scene).</p>
+      {err && <p className="error small" style={{ margin: 0 }}>{err}</p>}
+      {items && items.length === 0 && <p className="muted small">Nothing found. Try simpler words.</p>}
+      {items && items.length > 0 && (
+        <div className="stock-grid">
+          {items.map((it) => (
+            <div key={it.id} className={`stock envato ${added.has(it.id) ? "done" : ""}`}>
+              {it.gif || it.preview ? <img src={(it.gif || it.preview)!} alt={it.name} loading="lazy" style={{ background: "#fff", objectFit: "contain" }} /> : <div className="audio-cover">◎</div>}
+              <div className="envato-meta">
+                <span className="ellipsis" title={it.name}>{it.name}</span>
+                <span className="muted ellipsis">{it.author}</span>
+                <span className="row">
+                  {it.url && <a className="btn small" href={it.url} target="_blank" rel="noreferrer">LottieFiles</a>}
+                  <button className="btn small primary" disabled={adding !== null || added.has(it.id)} onClick={() => add(it)}>{adding === it.id ? "Adding…" : added.has(it.id) ? "Added" : "Add"}</button>
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="row between">
+        <span className="small muted">Free LottieFiles animations come under the Lottie Simple License. You can also upload a Lottie .json with + Image.</span>
+        {next && <button className="btn small" disabled={busy} onClick={() => search(true)}>More</button>}
+      </div>
+    </Modal>
+  );
+}

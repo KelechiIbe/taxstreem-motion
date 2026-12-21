@@ -12,6 +12,7 @@ import { AUDIENCE_BY_ID, VIDEO_TYPE_BY_ID, typeGuide, typeMenu, type Brief, type
 import { composeMusic, makeVoiceover, pickVoice } from "./_lib/audiogen";
 import { knowledgeBlock, loadKnowledge, withKnowledge } from "./_lib/knowledge";
 import { generateImage, importStock, pexelsSearch, storeAsset, youtubeLinks, youtubeRef, type StoredAsset } from "./_lib/media";
+import { lottieForRequest } from "./_lib/lottie";
 import { checkSpec } from "../../src/runtime/validate";
 import { mediaIds } from "../../src/runtime/audioplan";
 import { LOOK_BY_ID } from "../../src/runtime/looks";
@@ -23,7 +24,7 @@ export const config: Config = { background: true };
 interface Asset {
   id: string;
   project_id: string | null;
-  kind: "image" | "audio" | "voice" | "video" | "reference" | "document";
+  kind: "image" | "audio" | "voice" | "video" | "reference" | "document" | "lottie";
   name: string;
   path: string;
   mime: string;
@@ -93,6 +94,7 @@ export default async (req: Request) => {
       imageIds: new Set(list.filter((a) => a.kind === "image").flatMap((a) => (a.meta?.full ? [a.id, `${a.id}#full`] : [a.id]))),
       videoIds: new Set(list.filter((a) => a.kind === "video").map((a) => a.id)),
       audioIds: new Set(list.filter((a) => a.kind === "audio" || a.kind === "voice").map((a) => a.id)),
+      lottieIds: new Set(list.filter((a) => a.kind === "lottie").map((a) => a.id)),
       format: project.format as Format,
     });
 
@@ -599,10 +601,14 @@ async function resolveMedia(db: SupabaseClient, spec: VideoSpec, project: any, t
     const scan = (o: Record<string, any>) => MEDIA_KEYS.forEach((k) => typeof o?.[k] === "string" && /^(stock|generate):/i.test(o[k]) && requests.push({ holder: o, key: k, value: o[k] }));
     scan(p);
     if (Array.isArray(p.items)) p.items.forEach((it: any) => it && typeof it === "object" && scan(it));
+    // LottieFiles requests: the lottie scene's animation and any overlay
+    if (typeof p.lottie === "string" && /^lottie:/i.test(p.lottie)) requests.push({ holder: p, key: "lottie", value: p.lottie });
+    if (p.overlay && typeof p.overlay === "object" && typeof p.overlay.lottie === "string" && /^lottie:/i.test(p.overlay.lottie)) requests.push({ holder: p.overlay, key: "lottie", value: p.overlay.lottie });
   }
   if (!requests.length) return { problems, notes, ids, added: 0 };
   let stockLeft = 6;
   let genLeft = 3;
+  let lottieLeft = 4;
   let pexelsKey: string | null | undefined;
   let elevenKey: string | null | undefined;
   for (const r of requests) {
@@ -613,7 +619,14 @@ async function resolveMedia(db: SupabaseClient, spec: VideoSpec, project: any, t
     }
     let id: string | null = null;
     try {
-      if (/^stock:/i.test(r.value)) {
+      if (/^lottie:/i.test(r.value)) {
+        if (lottieLeft-- <= 0) throw new Error("only 4 Lottie animations are fetched per answer");
+        const query = r.value.replace(/^lottie:/i, "").trim();
+        await say(`Finding a Lottie animation: ${query}`);
+        const got = await lottieForRequest(db, query, target);
+        id = got.asset.id;
+        notes.push(`Lottie "${query}": "${got.item.name}" by ${got.item.author || "a LottieFiles creator"} (free LottieFiles animation).`);
+      } else if (/^stock:/i.test(r.value)) {
         if (stockLeft-- <= 0) throw new Error("only 6 stock requests are fetched per answer");
         pexelsKey ??= await getKey(db, "pexels").catch(() => null);
         if (!pexelsKey) throw new Error("no Pexels key is set, so stock can't be fetched (an admin can add one in Settings)");
@@ -727,6 +740,7 @@ function describeAssets(assets: Asset[]): string {
       const scope = a.project_id ? "" : " [team library]";
       if (a.kind === "image") return `- "${a.id}" · image · ${a.name} · ${m.width ?? "?"}×${m.height ?? "?"}${m.source ? ` · from ${m.source}` : ""}${scope}`;
       if (a.kind === "video") return `- "${a.id}" · video clip · ${a.name} · ${m.width ?? "?"}×${m.height ?? "?"} · ${Number(m.duration ?? 0).toFixed(1)}s${m.hasAudio ? " · has sound" : ""}${m.source ? ` · from ${m.source}` : ""}${scope}`;
+      if (a.kind === "lottie") return `- "${a.id}" · Lottie animation · ${a.name} · ${m.width ?? "?"}×${m.height ?? "?"} · ${Number(m.duration ?? 0).toFixed(1)}s a play${m.source ? ` · from ${m.source}` : ""}${scope}`;
       if (a.kind === "document") return `- "${a.id}" · DOCUMENT (source material to read, never media) · ${a.name}${m.words ? ` · ${m.words} words` : m.format === "pdf" ? " · PDF" : ""} · its text comes with script and build requests`;
       if (a.kind === "reference") {
         const shots: number[] = m.shots ?? [];

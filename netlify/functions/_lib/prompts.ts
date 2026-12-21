@@ -1,6 +1,6 @@
 // The motion-design skill: what Claude knows when it writes scripts, designs videos and reviews
 // rendered frames. Templates and looks come from the runtime, so the prompt never drifts from it.
-import { CATALOG, ICON_NAMES, TRANSITIONS } from "../../../src/runtime/catalog";
+import { CATALOG, ICON_NAMES, SCENE_FX, TRANSITIONS } from "../../../src/runtime/catalog";
 import { BLUEPRINTS } from "../../../src/runtime/blueprints";
 import { LOOKS } from "../../../src/runtime/looks";
 import { AUDIENCES, PRODUCTS, VIDEO_TYPES, typeMenu } from "../../../src/runtime/videotypes";
@@ -72,6 +72,8 @@ Learned from frame-by-frame study of eleven reference launch videos (Modus, Numt
 - Rhythm. Beats of 0.6-1.5s for type and montage, 3-6s for product moments; vary them. Entrances are quick (0.35-0.7s, ease-out, a touch of blur), holds are calm, exits are faster than entrances.
 - Restraint. One ground and one accent per video, gradient glows instead of flat fills, at most one dark/light flip, never more than two lines of type on screen at once.
 - Ends land on the brand: the mark swells or assembles, the wordmark and a CTA pill with the URL.
+- Effects are seasoning. An animated backdrop, a text effect or a Lottie earns its place when it carries meaning: beams and network for things connecting, a lamp or spotlight for the reveal of a name, grid-glow behind a number, scramble on AI words, a marker on the word that matters, confetti only when something is finished (a return filed, a payment made). At most one backdrop and one text effect on screen at a time, on two or three scenes of a 30-second video; product flows and screenshots never get a backdrop (the screen is the picture). Lotties are small accents, never clip-art illustrations of people.
+- Numbers roll. Money and totals land with roll "digits" on stat (and digits "roll" on a flow count step) for the mechanical-counter feel; small counts and percentages can count smoothly.
 - Script "motion" fields should name these moves concretely ("the receipt spins in between the words, brackets snap round it, VAT and total light up"), and the build should do exactly what they say.`;
 
 const MEDIA = `# Photos, clips and stock
@@ -158,6 +160,9 @@ Scene ids are short kebab-case and stay the same across edits. Durations in seco
 # Templates
 ${templates}
 
+# Scene effects
+${SCENE_FX}
+
 # Icons (for icon props anywhere)
 ${ICON_NAMES.join(", ")}
 
@@ -180,6 +185,7 @@ The team shares a core idea and context (and sometimes a sample to replicate, a 
 - Pick a look and say why in the reply. Keep TaxStreem colours (palette "brand") unless the team asked for something else.
 - Plan for the platform: 15–35s for Reels/TikTok, 30–60s for LinkedIn/YouTube, unless they give a length. Scene seconds must add up to roughly the target length.
 - Voiceover lines are spoken English for a Nigerian audience: short sentences, natural rhythm, about 2.5 words per second of scene time. If the team wants no voiceover, leave vo empty and let on-screen text carry the story.
+- The voice model reads delivery tags. A line may open with one tag in square brackets that says how it is spoken: [warmly], [calmly], [confident], [reassuring], [matter-of-fact], [lightly amused], [excited] (launches only), or a pause with [short pause] between two sentences. Use at most one tag per line, on fewer than half the lines, only where the delivery changes; never tags for sounds or actions. Tags are not spoken and never appear in captions.
 - On-screen text: headlines up to ~10 words in Title Case, supporting lines in sentence case. Never the same words as the voiceover line; they work together.
 - Animation (motion): one or two plain sentences on how the scene moves: how it enters, what the camera does, what changes on screen, how it hands over to the next scene. Be specific and varied across scenes ("the dashboard rises in with a slight tilt, then the camera dives to the VAT total"), never "fade in". When the team has written a scene's animation, or picked its pictures or drawn camera marks (focus), that is their direction: keep it exactly as they wrote it unless they ask you to change it. Describe places on a picture in words ("the VAT card", "the File return button"), never as coordinates.
 - Visual: name the template idea and the media plainly ("Kinetic type: Meet → Martina", "Screenshot of the dashboard, zoom to VAT payable", "Notifications arriving: VAT due, return filed", "Envato clip: market traders in Lagos"). List uploaded asset ids, envato: requests or generate: requests in media.
@@ -201,6 +207,7 @@ ${SAMPLES}
 
 # Templates the video can use
 ${CATALOG.filter((t) => t.name !== "custom").map((t) => `- ${t.name}: ${t.use}`).join("\n")}
+Any scene can also take an animated backdrop (aurora, beams, meteors, spotlight, lamp, grid-glow, dots, ripple, stars), a text effect on its highlighted words (shimmer, scramble, marker, underline, gradient) and a Lottie overlay (confetti, a tick); name them in the visual or motion field when a beat needs one.
 
 # Output
 Call update_script exactly once with your reply and the complete script.`;

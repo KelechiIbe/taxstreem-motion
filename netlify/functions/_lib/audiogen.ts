@@ -10,6 +10,40 @@ export interface Word {
   end: number;
 }
 
+/**
+ * The voice models tried in order: Eleven v4 (the most natural and expressive, takes delivery tags such as
+ * [warmly]), then Eleven v3, then Multilingual v2 as the last resort (tags are stripped for it).
+ */
+export const VOICE_MODELS = ["eleven_v4", "eleven_v3", "eleven_multilingual_v2"];
+
+const TAG = /\[[^\]\n]{1,40}\]/g;
+const takesTags = (model: string) => /^eleven_v[34]/.test(model);
+
+async function speak(key: string, model: string, voiceId: string, text: string, s: any): Promise<{ audio: string; alignment: any }> {
+  const expressive = takesTags(model);
+  const body = expressive
+    ? { text, model_id: model }
+    : { text: text.replace(TAG, "").replace(/\s{2,}/g, " ").trim(), model_id: model, voice_settings: { stability: s.stability ?? 0.5, similarity_boost: s.similarity ?? 0.8, style: s.style ?? 0.15, use_speaker_boost: s.speakerBoost ?? true, speed: s.speed ?? 1 } };
+  const call = async (url: string, payload: unknown) => {
+    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "xi-api-key": key }, body: JSON.stringify(payload) });
+    const out: any = await res.json().catch(() => ({}));
+    if (!res.ok || !out.audio_base64) {
+      const msg = typeof out?.detail === "string" ? out.detail : out?.detail?.message ?? res.statusText;
+      const err = new HttpError(res.status === 401 ? 400 : 502, `ElevenLabs (${model}): ${msg || "no audio"}`) as HttpError & { code?: number };
+      err.code = res.status;
+      throw err;
+    }
+    return { audio: out.audio_base64 as string, alignment: out.alignment ?? out.normalized_alignment };
+  };
+  try {
+    return await call(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/with-timestamps?output_format=mp3_44100_192`, body);
+  } catch (e) {
+    // the newest models are also served as a one-voice dialogue, with timings
+    if (!expressive || (e as any).code === 401) throw e;
+    return await call("https://api.elevenlabs.io/v1/text-to-dialogue/with-timestamps?output_format=mp3_44100_192", { inputs: [{ text, voice_id: voiceId }], model_id: model });
+  }
+}
+
 export async function makeVoiceover(
   db: SupabaseClient,
   key: string,
@@ -19,30 +53,32 @@ export async function makeVoiceover(
   if (!text) throw new HttpError(400, "Write the voiceover script first.");
   if (text.length > 4500) throw new HttpError(400, "That script is too long for one take (4,500 characters). Split it.");
   const s = o.settings ?? {};
-  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(o.voiceId)}/with-timestamps?output_format=mp3_44100_128`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "xi-api-key": key },
-    body: JSON.stringify({
-      text,
-      model_id: o.modelId || "eleven_multilingual_v2",
-      voice_settings: { stability: s.stability ?? 0.5, similarity_boost: s.similarity ?? 0.8, style: s.style ?? 0.15, use_speaker_boost: s.speakerBoost ?? true, speed: s.speed ?? 1 },
-    }),
-  });
-  const out: any = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const msg = typeof out?.detail === "string" ? out.detail : out?.detail?.message ?? res.statusText;
-    throw new HttpError(res.status === 401 ? 400 : 502, `ElevenLabs: ${msg}`);
+  const order = o.modelId && VOICE_MODELS.includes(o.modelId) ? VOICE_MODELS.slice(VOICE_MODELS.indexOf(o.modelId)) : o.modelId ? [o.modelId, ...VOICE_MODELS] : VOICE_MODELS;
+  let got: { audio: string; alignment: any } | null = null;
+  let model = "";
+  const tried: string[] = [];
+  for (const m of order) {
+    try {
+      got = await speak(key, m, o.voiceId, text, s);
+      model = m;
+      break;
+    } catch (e) {
+      tried.push((e as Error).message);
+      // a bad key or no credit won't get better with another model
+      if ((e as any).code === 401 || (e as any).code === 402) throw e;
+    }
   }
-  if (!out.audio_base64) throw new HttpError(502, "ElevenLabs returned no audio.");
-  const words = toWords(out.alignment ?? out.normalized_alignment);
+  if (!got) throw new HttpError(502, tried.join(" · ") || "ElevenLabs returned no audio.");
+  const words = toWords(got.alignment);
   const duration = words.length ? words[words.length - 1].end : 0;
   const path = `motion/${o.projectId}/voice-${Date.now()}.mp3`;
-  const up = await db.storage.from(BUCKET).upload(path, Buffer.from(out.audio_base64, "base64"), { contentType: "audio/mpeg", upsert: false });
+  const up = await db.storage.from(BUCKET).upload(path, Buffer.from(got.audio, "base64"), { contentType: "audio/mpeg", upsert: false });
   if (up.error) throw new HttpError(500, up.error.message);
-  const name = `${o.voiceName || "Voiceover"}: ${text.slice(0, 48)}${text.length > 48 ? "…" : ""}`;
+  const spoken = text.replace(TAG, "").replace(/\s{2,}/g, " ").trim();
+  const name = `${o.voiceName || "Voiceover"}: ${spoken.slice(0, 48)}${spoken.length > 48 ? "…" : ""}`;
   const { data: asset, error } = await db
     .from("motion_assets")
-    .insert({ project_id: o.projectId, kind: "voice", name, path, mime: "audio/mpeg", meta: { words, text, duration, voiceId: o.voiceId, voiceName: o.voiceName ?? "", source: "elevenlabs" } })
+    .insert({ project_id: o.projectId, kind: "voice", name, path, mime: "audio/mpeg", meta: { words, text: spoken, script: text, duration, voiceId: o.voiceId, voiceName: o.voiceName ?? "", model, source: "elevenlabs" } })
     .select("*")
     .single();
   if (error) throw new HttpError(500, error.message);
@@ -121,5 +157,6 @@ export function toWords(al: any): Word[] {
     e0 = en[i];
   });
   if (cur) out.push({ text: cur, start: s0, end: e0 });
-  return out;
+  // delivery tags ([warmly], [excited]) aren't spoken: keep them out of captions and cuts
+  return out.map((w) => ({ ...w, text: w.text.replace(/\[[^\]]*\]?|^[^\[]*\]/g, "") })).filter((w) => w.text.trim() && !/^\[.*\]$/.test(w.text));
 }

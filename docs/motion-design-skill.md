@@ -50,6 +50,24 @@ This is what the studio's Claude follows when it writes scripts and builds video
 | A confirmation lands ("Payment recorded") | `flow` step `toast` |
 | A screen builds itself: cards, rows and charts rise into place in reading order | `flow` step `assemble` (parts from the screen's labels, or found in the picture) |
 | A long page glides down inside the device to the part that matters | `flow` step `scroll` on a full page (`"<id>#full"`) |
+| Mechanical counter: units spin, higher places click over as they carry | `stat` with `roll: "digits"`; `flow` count step with `digits: "roll"` (the columns sit on the screenshot's own character positions) |
+| A line of light running round the part that matters (Magic UI border beam) | `flow` lift or point step with `beam: true` |
+| Light sweeping across the CTA once it settles (Magic UI shine) | `cta` (on by default; `shine: false` to turn off) |
+| Sources joined to a hub by curved lines carrying pulses (Magic UI animated beam) | `network` with `inputs`, `outputs`, `hub` |
+| Icons circling the mark on slow rings (Magic UI orbiting circles) | `orbit` with `items` (more than six make a second ring) |
+| Rows of cards gliding past in opposite directions, edges faded (Aceternity infinite moving cards, 3D marquee) | `marquee` with `items`, `tilt: true` for the 3D lean |
+| Aurora, beams, meteors, spotlight, lamp, grid glow, dots, ripple, stars (Aceternity, Magic UI backgrounds) | scene prop `backdrop`, with `backdropAt` and `backdropIntensity` |
+| Shimmer, scramble, highlighter, hand-drawn underline, gradient fill on the key words (Magic UI, Animate UI text effects) | scene prop `textFx` on scenes with `highlight` or `*accent*` words |
+| Small illustrated moments: a tick landing, confetti, a stamp (LottieFiles) | `lottie` scene, or scene prop `overlay` (behind the words unless `front: true`) |
+
+### Effects: when they earn their place
+
+The effect library (`src/runtime/fx.ts`, `src/runtime/motionkit.ts`) rebuilds what the team liked in Aceternity UI, Magic UI, Animate UI, BeUI and uselayouts as canvas drawing, because React components can't run inside a frame-exact renderer. Springs come from Motion's spring generator (`motion`), evaluated at `t` so every frame stays a pure function of time. MotionVFX, Dribbble and ThreeUI were reference only.
+
+- One backdrop and one text effect on screen at a time, on two or three scenes of a 30-second video. Product flows and screenshots never get a backdrop: the screen is the picture.
+- Match the effect to the meaning. Beams and `network` for things connecting; lamp or spotlight for the reveal of a name (text under them centres itself); grid glow behind a number; scramble on AI words (Atlas, Martina); marker on the one word that matters; confetti only when something is finished.
+- Money and totals roll digit by digit; small counts and percentages count smoothly.
+- Lotties are accents, recoloured to the video's palette (lightness kept, greys left alone). Search words ("lottie:success check") are resolved to a free LottieFiles animation when the video is built, credited to its author, under the Lottie Simple License. Never clip-art people.
 
 ## Templates
 

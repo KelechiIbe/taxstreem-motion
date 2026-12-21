@@ -3,6 +3,7 @@
 
 import { CATALOG, ICON_NAMES, TRANSITIONS } from "./catalog";
 import { LOOK_BY_ID } from "./looks";
+import { BACKDROPS, TEXT_FX } from "./fxnames";
 import type { Format, PaletteSpec, SceneSpec, Theme, VideoSpec } from "./types";
 
 const FORMATS: Format[] = ["9:16", "1:1", "16:9"];
@@ -18,7 +19,7 @@ export interface Checked {
   notes: string[];
 }
 
-export function checkSpec(input: unknown, ctx: { imageIds: Set<string>; audioIds: Set<string>; videoIds?: Set<string>; format: Format }): Checked {
+export function checkSpec(input: unknown, ctx: { imageIds: Set<string>; audioIds: Set<string>; videoIds?: Set<string>; lottieIds?: Set<string>; format: Format }): Checked {
   const visual = new Set([...ctx.imageIds, ...(ctx.videoIds ?? [])]);
   const checkMedia = (id: string, v: unknown, what: string, required = true) => {
     if (v === undefined || v === null || v === "") {
@@ -63,6 +64,32 @@ export function checkSpec(input: unknown, ctx: { imageIds: Set<string>; audioIds
       if (Array.isArray(props.cursor)) props.cursor = props.cursor.filter((q: any) => q && typeof q === "object" && num(q.x) !== undefined && num(q.y) !== undefined);
     }
     if (type === "flow") checkFlow(id, props, duration, checkMedia, errors, notes);
+    // effects, Lottie animations and overlays (fx.ts, motionkit.ts)
+    if (props.backdrop !== undefined && !(BACKDROPS as readonly string[]).includes(String(props.backdrop))) {
+      notes.push(`Scene "${id}": backdrop "${props.backdrop}" isn't one of ${BACKDROPS.join(", ")}; removed.`);
+      delete props.backdrop;
+    }
+    if (props.textFx !== undefined && !(TEXT_FX as readonly string[]).includes(String(props.textFx))) {
+      notes.push(`Scene "${id}": textFx "${props.textFx}" isn't one of ${TEXT_FX.join(", ")}; removed.`);
+      delete props.textFx;
+    }
+    const checkLottie = (v: unknown, what: string) => {
+      if (/^lottie:/i.test(String(v))) return errors.push(`Scene "${id}" asks for a LottieFiles animation (${v}) that hasn't been fetched.`);
+      if (!ctx.lottieIds?.has(String(v))) errors.push(`Scene "${id}" points at "${v}" for ${what}, which isn't a Lottie animation in this video. Lottie assets: ${[...(ctx.lottieIds ?? [])].join(", ") || "none"}.`);
+    };
+    if (type === "lottie") {
+      if (!props.lottie) errors.push(`Scene "${id}" (lottie) needs props.lottie: the id of a Lottie asset (or a lottie:<search words> request).`);
+      else checkLottie(props.lottie, "props.lottie");
+    }
+    if (props.overlay !== undefined) {
+      if (!props.overlay || typeof props.overlay !== "object" || !props.overlay.lottie) {
+        notes.push(`Scene "${id}": overlay needs {lottie, x?, y?, w?, at?}; removed.`);
+        delete props.overlay;
+      } else checkLottie(props.overlay.lottie, "props.overlay.lottie");
+    }
+    if ((type === "network" && !Array.isArray(props.inputs)) || ((type === "orbit" || type === "marquee") && !Array.isArray(props.items))) {
+      errors.push(`Scene "${id}" (${type}) needs props.${type === "network" ? "inputs" : "items"}.`);
+    }
     if (type === "obituary") {
       if (!String(props.name ?? "").trim()) errors.push(`Scene "${id}" (obituary) needs props.name: the habit being buried, e.g. "The Paper Ledger".`);
       if (props.media) checkMedia(id, props.media, "props.media", false);

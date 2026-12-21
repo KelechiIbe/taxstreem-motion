@@ -28,7 +28,7 @@ export const CATALOG: TemplateDoc[] = [
   {
     name: "stat",
     use: "One number that matters, counting up. Use ONLY numbers the user gave you or that are visible in their screenshots.",
-    props: `value: number. prefix?: e.g. "₦". suffix?: e.g. "%", "h", "+". decimals?: digits after the point. compact?: true for ₦1.25M style. from?: start value (default 0). label: what the number is (sentence case). sub?: one supporting line. kicker?: label. badge?: small pill like "20% vs last month". trend?: "up" | "down". bar?: 0..1 to show a progress bar.`,
+    props: `value: number. prefix?: e.g. "₦". suffix?: e.g. "%", "h", "+". decimals?: digits after the point. compact?: true for ₦1.25M style. from?: start value (default 0). label: what the number is (sentence case). sub?: one supporting line. kicker?: label. badge?: small pill like "20% vs last month". trend?: "up" | "down". bar?: 0..1 to show a progress bar. roll?: "digits" rolls each digit like a mechanical counter (the units spin, the higher places click over as they carry) instead of counting smoothly; best for money and big totals.`,
     example: { kicker: "Last 30 days", value: 100379.38, prefix: "₦", decimals: 2, label: "VAT payable, worked out for you", badge: "20% vs last month" },
     seconds: [3, 4.5],
   },
@@ -62,9 +62,9 @@ steps: [{at, do, box?, target?, caption?, ...}] the timetable, at = seconds into
   scroll: to (0 = top of the page, 1 = bottom) or target/box (the part to bring into view); the page glides there in about 1.2s. Only "#full" screens scroll; a step aimed lower on a full page scrolls there by itself.
   click: box of the button, row, tab or card. at = the press; the cursor travels there in the 0.6s before, the part dips and springs back.
   type: box of the field, text (1-30 characters). at = the field is clicked; typing starts 0.3s later at about 17 characters a second; the placeholder clears.
-  count: box of the card or row that holds a figure, value (the figure as the screen shows it, as a number), prefix? ("₦"), suffix?, decimals?, from? (default 0). The figure reads from 0 while the screen shows, rolls up in 1.25s from at and lands on the screenshot's own pixels. The renderer finds the biggest figure in the box.
-  lift: box of a card or panel, label? (1-4 words). It rises out of the page while the rest dims, then settles back before the next action (or at until).
-  point: box, label? (1-4 words): a ring round it, the rest dimmed, until the next step.
+  count: box of the card or row that holds a figure, value (the figure as the screen shows it, as a number), prefix? ("₦"), suffix?, decimals?, from? (default 0). The figure reads from 0 while the screen shows, rolls up in 1.25s from at and lands on the screenshot's own pixels. The renderer finds the biggest figure in the box. digits?: "roll" rolls it digit by digit like a mechanical counter.
+  lift: box of a card or panel, label? (1-4 words). It rises out of the page while the rest dims, then settles back before the next action (or at until). beam?: true runs a line of light round its edge while lifted.
+  point: box, label? (1-4 words): a ring round it, the rest dimmed, until the next step. beam?: true makes the ring a travelling line of light (for the one part that matters most).
   toast: text (2-4 words: a confirmation the product really shows, e.g. "Payment recorded"), sub?, icon?. Slides in at the top of the screen for about 2.5s.
   go: to (asset id of the next screen; it must be in screens), via: "sheet" (a side panel slides in from the right; box = the panel's area on the new screen) | "grow" (the new screen, or its pop-up at box, grows out of the part clicked just before) | "push" (page navigation) | "fade" | "cut".
   caption?: 2-6 words saying what the step achieves (*word* for the accent); it replaces the headline just before the step. zoom?: camera zoom for the step (1 stays wide). until?: when a lift, point or toast ends.`,
@@ -126,7 +126,7 @@ steps: [{at, do, box?, target?, caption?, ...}] the timetable, at = seconds into
   {
     name: "cta",
     use: "Closing call to action: logo, headline, pill button, URL. Optional cursor that clicks the button.",
-    props: `headline?: Title Case. highlight?. sub?. cta?: button label (default "Start now"). url?: (default "taxstreem.com"; "" hides it). logo?: false to hide the logo. click?: true for a cursor that presses the button.`,
+    props: `headline?: Title Case. highlight?. sub?. cta?: button label (default "Start now"). url?: (default "taxstreem.com"; "" hides it). logo?: false to hide the logo. click?: true for a cursor that presses the button. shine?: false turns off the light that sweeps across the button once it has settled.`,
     example: { headline: "Make Taxes Clearer For Everyone", cta: "Start now", url: "taxstreem.com" },
     seconds: [3, 4.5],
   },
@@ -224,6 +224,34 @@ steps: [{at, do, box?, target?, caption?, ...}] the timetable, at = seconds into
     seconds: [3.5, 6],
   },
   {
+    name: "network",
+    use: "How things flow into TaxStreem and what comes out: input nodes (banks, sales channels, receipts) joined by curved lines to a glowing hub with the TaxStreem mark, light pulses travelling along the lines, then outputs lighting up (VAT worked out, books kept, return filed). Integrations, 'connect your bank', how the engine works.",
+    props: `inputs: 2-5 nodes, each a string or {label, icon} (labels 1-2 words, e.g. {label: "Bank", icon: "landmark"}). outputs?: 1-3 nodes on the other side. hub?: {label?, icon?} (default: the TaxStreem mark). kicker?, title?, sub?, highlight?. period?: seconds between pulses (default 2.2). Lays out left to right in 16:9 and 1:1, top to bottom in 9:16.`,
+    example: { kicker: "How it works", title: "Every Naira Finds Its Way", highlight: ["Every", "Naira"], inputs: [{ label: "Bank", icon: "landmark" }, { label: "Sales", icon: "store" }, { label: "Receipts", icon: "receipt" }], outputs: [{ label: "VAT", icon: "percent" }, { label: "Books", icon: "book-open" }] },
+    seconds: [4, 7],
+  },
+  {
+    name: "orbit",
+    use: "Everything TaxStreem covers, circling it: icon nodes on one or two slow rings around a centre (the mark by default). Feature breadth, 'one place for every tax', integrations.",
+    props: `items: 4-12 nodes, each a string or {label, icon}; more than 6 make a second ring. center?: {label?, icon?}. labels?: false hides node labels. speed?: ring speed (default 1). kicker?, title?, sub?, highlight? (beside the orbit in 16:9, above it otherwise).`,
+    example: { title: "Every Tax, One Place", items: [{ label: "VAT", icon: "percent" }, { label: "WHT", icon: "receipt" }, { label: "CIT", icon: "building-2" }, { label: "PAYE", icon: "users" }, { label: "Books", icon: "book-open" }, { label: "Filing", icon: "file-check" }] },
+    seconds: [4, 7],
+  },
+  {
+    name: "marquee",
+    use: "Rows of cards gliding past in opposite directions with soft faded edges, the headline above. Volume and breadth: the transactions TaxStreem sorts, the kinds of business it serves, the questions Martina answers. Not for testimonials (never invent quotes).",
+    props: `items: 6-24 cards, each a string or {title, sub?, icon?} (titles 1-4 words). rows?: 1-5 (default 4 in 9:16, 3 otherwise). speed?: default 1. tilt?: true leans the rows back in 3D. kicker?, title?, sub?, highlight?.`,
+    example: { title: "Every Transaction, Sorted", items: [{ title: "POS sale", sub: "₦12,500", icon: "store" }, { title: "Diesel", sub: "Expense", icon: "truck" }, { title: "Rent", sub: "Expense", icon: "house" }, { title: "Transfer in", sub: "Sales", icon: "banknote" }, { title: "Data bundle", sub: "Expense", icon: "wifi" }, { title: "Invoice paid", sub: "Sales", icon: "receipt" }] },
+    seconds: [3.5, 6],
+  },
+  {
+    name: "lottie",
+    use: "A Lottie animation (from LottieFiles or uploaded) playing frame by frame, recoloured to the video's colours, with an optional headline. Small illustrated moments: a tick landing, a document being stamped, money moving, a calendar flipping. Use one only when it says something the product screens can't.",
+    props: `lottie: the id of a Lottie asset, or "lottie:<2-5 search words>" to have the studio find a free one on LottieFiles (e.g. "lottie:success check", "lottie:invoice document"). kicker?, title?, sub?, highlight?. titlePosition?: "below" (default) | "above". size?: "s" | "m" (default) | "l". at?: seconds before it starts (default 0.15). speed?: playback speed (default 1). loop?: false plays it once and holds the last frame. recolor?: "brand" (default: the video's colours) | "none" (the animation's own colours).`,
+    example: { lottie: "lottie:success check", title: "Filed. Done.", highlight: ["Done."], loop: false },
+    seconds: [2.5, 4.5],
+  },
+  {
     name: "custom",
     use: "Escape hatch for a visual no template covers (a bespoke diagram, a tax-form illustration, a map). Prefer templates; use custom for at most one or two scenes.",
     props: `code: the BODY of a JavaScript function that receives one argument "api" and draws ONE frame. api = {ctx (2D canvas context), t (seconds into the scene), d (scene duration), W, H, u (1 unit = 1px at 1080 on the short side; size everything in u), stage {safe:{x,y,w,h}, portrait, landscape, square}, palette {fg, muted, accent, highlight, card, cardFg, cardMuted, iconTile, iconFg, pillFill, pillFg}, theme, props, brand (colour hexes), lib {clamp, lerp, ease.{outCubic,outExpo,inOutCubic,smooth}, spring(t, settle, bounce), sp(t, settle, bounce) (spring with the look's feel), tween(t, start, dur, fn), remap}, look (the active style: fonts, motion), colors {primary, secondary, tertiary, ink, paper}, drawMedia(assetId, x, y, w, h, {fit?: "cover"|"contain", zoom? (1 = fitted, 1.2 = 20% closer), focusX?, focusY? (0..1 point kept in view), radius?, at? (seconds into a clip), motion?: "in"|"out"|"left"|"right"|"up"|"down", k? (0..1 progress of that motion)}) draws an uploaded picture or clip frame cropped into a box (the easy, safe way to show the team's pictures; animate x, y, w, h, zoom and k with lib.spring/tween), media(assetId, seconds) returns {source, width, height} for an image or video frame (draw its .source) or null while loading, mediaInfo(assetId) gives {width, height, duration, video}, draw {text(ctx,s,x,y,size,weight,color,align,tracking,role "display"|"head"|"body"|"mono"), layoutText, drawLayout, card(ctx,x,y,w,h,r,fill,u,{border}), pill(ctx,x,y,h,label,fill,fg,{align}), icon(ctx,name,x,y,size,color,progress), logo(ctx,x,y,h,variant), mark(ctx,x,y,h,color,alpha), rrect, kicker(ctx,s,x,y,size,color,ruleColor,progress)}, image(assetId)}. The background is already drawn. Everything must be a pure function of t: no Math.random, no Date, no timers, no state between calls. Respect stage.safe and all three aspect ratios.`,
@@ -250,3 +278,9 @@ export const ICON_NAMES = [
 ];
 
 export const TRANSITIONS = ["cut", "fade", "push", "slide-up", "wipe", "zoom", "star", "mark", "stack", "blob", "whip", "through"] as const;
+
+/** Scene-level props any template accepts, documented once for the prompt. */
+export const SCENE_FX = `Any scene's props may also carry these (use sparingly; restraint is what makes them look designed):
+- backdrop: an animated ground behind the scene, drawn in the video's colours. "${["aurora", "beams", "meteors", "spotlight", "lamp", "grid-glow", "dots", "ripple", "stars"].join('" | "')}". aurora: slow ribbons of light from a corner (calm openers, mission lines). beams: thin curves with light running along them (data, connections). meteors: a few streaks falling diagonally (launch energy). spotlight: a soft cone of light onto the headline. lamp: a bright line with a glow spilling down (reveals, the product name). grid-glow: a faint grid with a glow passing over it (technical, developer, numbers). dots: a dot field breathing outwards (quiet texture). ripple: rings spreading from the centre (a single thing happening, a hub). stars: a slow field of tiny points (night, ambition). backdropAt?: [x, y] fractions for where its light sits. backdropIntensity?: 0.3-1.5 (default 1). Text and cards sit on top, so keep it behind short text; one or two scenes per video, never every scene.
+- textFx: how the highlighted words behave (needs highlight or emphasis words). "shimmer": a band of light runs through them once. "scramble": they resolve from scrambled letters (tech, AI, Atlas). "marker": a highlighter stroke sweeps behind them. "underline": a hand-drawn line draws under them. "gradient": they fill with the palette's gradient. One textFx per scene, two or three scenes per video at most.
+- overlay: {lottie, x?, y?, w?, at?, speed?, loop?, recolor?, front?} a Lottie added to the scene, e.g. confetti when a return is filed or a tick beside a total. lottie is an asset id or "lottie:<search words>"; x, y are the centre and w the width as fractions of the frame (default 0.5, 0.5, 0.4); at is seconds into the scene; it plays once and holds unless loop is true. It sits behind the scene's words and cards; front: true puts it on top (only where it can't cover text).`;
