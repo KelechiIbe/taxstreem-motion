@@ -595,7 +595,8 @@ export const flow: Template = (c) => {
       g.translate(o.x, o.y);
       g.scale(z, z);
     }
-    const shell = deviceShell(c, g, kind, fx, fy, fw, fh, str(plan.screens[0].url, "app.taxstreem.com"));
+    // the browser bar shows the address of the screen showing now
+    const shell = deviceShell(c, g, kind, fx, fy, fw, fh, str(plan.screens[screenAt(plan, t)]?.url || plan.screens[0].url, "app.taxstreem.com"));
     const scr = shell.screen;
     const base: Place = phone
       ? { dx: scr.x, dy: scr.y + BAR * scr.w, dw: scr.w, dh: scr.h - BAR * scr.w, ui: 1 / z, view: scr }
