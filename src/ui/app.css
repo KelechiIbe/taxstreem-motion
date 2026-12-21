@@ -369,3 +369,9 @@ label.check input { margin-top: 3px; }
 .cast-option img { display: block; width: 100%; aspect-ratio: 9 / 16; object-fit: cover; }
 .cast-option.on { border-color: #0072f5; box-shadow: 0 0 0 3px rgba(0, 114, 245, 0.18); }
 .cast-preview { width: 140px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); }
+
+/* pronunciation list */
+.lexicon { width: 100%; border-collapse: collapse; font-size: 14px; }
+.lexicon th { text-align: left; font-weight: 500; color: var(--muted, #6b6b6b); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.lexicon td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.lexicon input { width: 100%; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
