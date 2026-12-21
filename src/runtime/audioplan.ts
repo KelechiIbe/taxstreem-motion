@@ -45,6 +45,8 @@ export function mediaIds(spec: VideoSpec): Set<string> {
     if (Array.isArray(p.items)) p.items.forEach((it: any) => it && typeof it === "object" && MEDIA_KEYS.forEach((k) => add(it[k])));
     // flow scenes: the screens of the journey, as ids or {image, url}
     if (Array.isArray(p.screens)) p.screens.forEach((it: any) => (it && typeof it === "object" ? MEDIA_KEYS.forEach((k) => add(it[k])) : add(it)));
+    // versus scenes: a picture or clip on each side
+    for (const side of [p.left, p.right]) if (side && typeof side === "object") MEDIA_KEYS.forEach((k) => add(side[k]));
   }
   return ids;
 }

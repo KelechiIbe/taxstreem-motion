@@ -142,7 +142,7 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 /** One screen, as Claude reads it: what it is, its size, its address and where the parts that matter are. */
 export function describeScreen(id: string, m: ScreenMeta, elements?: ScreenElement[], fullElements?: ScreenElement[]): string {
   const full = m.full ? ` · full page "${id}#full" ${m.full.width}×${m.full.height}` : "";
-  const head = `- "${id}" · ${screenTitle(m)} · ${m.width}×${m.height}${full} · url ${m.url.replace(/^https?:\/\//, "")}\n  ${m.caption}`;
+  const head = `- "${id}" · key ${m.key} · ${screenTitle(m)} · ${m.width}×${m.height}${full} · url ${m.url.replace(/^https?:\/\//, "")}\n  ${m.caption}`;
   const line = (e: ScreenElement) => `    ${e.kind} "${e.label}" x ${r3(e.box.x)} y ${r3(e.box.y)} w ${r3(e.box.w)} h ${r3(e.box.h)}`;
   let out = head;
   if (elements?.length) out += `\n  parts (fractions of the image):\n${keyElements(elements).map(line).join("\n")}`;

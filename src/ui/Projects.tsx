@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { deleteProject } from "../lib/projects";
 import { BLUEPRINT_BY_ID } from "../runtime/blueprints";
 import { TemplateGrid, TemplatePreview } from "./Templates";
-import { check, fileUrl, sb } from "../lib/supabase";
+import { api, check, fileUrl, sb } from "../lib/supabase";
+import { AUDIENCE_BY_ID, AUDIENCES, PLATFORMS, PRODUCTS, VIDEO_TYPE_BY_ID, VIDEO_TYPES, type Brief, type VideoTypeId } from "../runtime/videotypes";
 import type { Format } from "../runtime/types";
 import { go, TopBar, type Me } from "./App";
 
@@ -120,18 +121,59 @@ function NewProject({ onClose }: { onClose: () => void }) {
   const [format, setFormat] = useState<Format>("9:16");
   const [formatSet, setFormatSet] = useState(false);
   const [blueprint, setBlueprint] = useState<string | null>(null);
+  const [blueprintSet, setBlueprintSet] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
+  const [type, setType] = useState<VideoTypeId | null>(null);
+  const [audience, setAudience] = useState("");
+  const [product, setProduct] = useState("");
+  const [platform, setPlatform] = useState("");
+  const [goal, setGoal] = useState("");
+  const [autopilot, setAutopilot] = useState(true);
+  const [showTemplates, setShowTemplates] = useState(false);
+  const kind = type ? VIDEO_TYPE_BY_ID.get(type) : undefined;
   const pickTemplate = (id: string | null) => {
     setBlueprint(id);
+    setBlueprintSet(true);
     const b = id ? BLUEPRINT_BY_ID.get(id) : null;
     if (b && !formatSet) setFormat(b.format);
   };
+  const pickType = (id: VideoTypeId | null) => {
+    setType(id);
+    const k = id ? VIDEO_TYPE_BY_ID.get(id) : undefined;
+    const f = k && !formatSet ? k.format : format;
+    if (k && !formatSet) setFormat(k.format);
+    if (k && !blueprintSet) setBlueprint(k.blueprint[f]);
+    if (k?.campaign && !audience) {
+      setAudience("everyone");
+      setProduct("all");
+    }
+  };
+  const pickFormat = (f: Format) => {
+    setFormat(f);
+    setFormatSet(true);
+    if (kind && !blueprintSet) setBlueprint(kind.blueprint[f]);
+  };
+  const pickAudience = (id: string) => {
+    setAudience(id);
+    const a = AUDIENCE_BY_ID.get(id);
+    if (a) setProduct(a.product);
+  };
+  const planning = autopilot || !!type;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const create = async () => {
+    if (planning && !goal.trim() && !type) return setErr("Pick what you're making or write the brief.");
     setBusy(true);
     try {
-      const row = check(await sb.from("motion_projects").insert({ title: title.trim() || "Untitled video", format, stage: "script", blueprint }).select("id").single()) as { id: string };
+      const brief: Brief = { type: type ?? undefined, audience: audience || undefined, product: product || undefined, platform: platform || undefined, goal: goal.trim() || undefined, autopilot };
+      const row = check(
+        await sb
+          .from("motion_projects")
+          .insert({ title: title.trim() || (kind ? kind.label : "Untitled video"), format, stage: planning ? "plan" : "script", blueprint, brief: planning ? brief : null })
+          .select("id")
+          .single(),
+      ) as { id: string };
+      if (planning) await api("motion-start", { projectId: row.id, kind: "plan", text: goal.trim() || `Plan a ${kind?.label.toLowerCase() ?? "video"}.` });
       go(`p/${row.id}`);
     } catch (e) {
       setErr((e as Error).message);
@@ -142,15 +184,56 @@ function NewProject({ onClose }: { onClose: () => void }) {
     <div className="modal-back" onClick={onClose}>
       <div className="modal wide stack" onClick={(e) => e.stopPropagation()}>
         <h2 style={{ margin: 0 }}>New video</h2>
+        <div className="field">
+          <span>What are you making?</span>
+          <div className="type-grid">
+            {VIDEO_TYPES.map((t) => (
+              <button key={t.id} type="button" className={`type-card ${type === t.id ? "on" : ""} ${t.campaign ? "campaign" : ""}`} onClick={() => pickType(type === t.id ? null : t.id)}>
+                <strong>{t.label}</strong>
+                <span className="muted small">{t.blurb}</span>
+                <span className="small type-meta">{t.seconds[0]}-{t.seconds[1]}s · {t.format}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="row wrap gap">
+          <label className="field grow">
+            <span>For</span>
+            <select value={audience} onChange={(e) => pickAudience(e.target.value)}>
+              <option value="">Let Claude choose</option>
+              {AUDIENCES.map((a) => (
+                <option key={a.id} value={a.id}>{a.label}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Product</span>
+            <select value={product} onChange={(e) => setProduct(e.target.value)}>
+              <option value="">Let Claude choose</option>
+              {PRODUCTS.map((x) => (
+                <option key={x.id} value={x.id}>{x.label}{x.screens ? "" : " (no screens yet)"}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Where it runs</span>
+            <select value={platform} onChange={(e) => setPlatform(e.target.value)}>
+              <option value="">Not sure yet</option>
+              {PLATFORMS.map((x) => (
+                <option key={x} value={x}>{x}</option>
+              ))}
+            </select>
+          </label>
+        </div>
         <label className="field">
-          <span>Working title</span>
-          <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. VAT filing in 3 steps" onKeyDown={(e) => e.key === "Enter" && create()} />
+          <span>The brief</span>
+          <textarea rows={3} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="What it should say or show, anything it must include or avoid. A line is enough; Claude fills in the rest from what it knows about TaxStreem." />
         </label>
         <div className="field">
           <span>Main format</span>
           <div className="formats">
             {FORMATS.map((x) => (
-              <button key={x.f} type="button" className={`format ${format === x.f ? "on" : ""}`} onClick={() => { setFormat(x.f); setFormatSet(true); }}>
+              <button key={x.f} type="button" className={`format ${format === x.f ? "on" : ""}`} onClick={() => pickFormat(x.f)}>
                 <span className={`shape f${x.f.replace(":", "x")}`} />
                 <strong>{x.label}</strong>
                 <span className="muted small">{x.hint}</span>
@@ -160,14 +243,27 @@ function NewProject({ onClose }: { onClose: () => void }) {
           <span className="muted small">You can export the same video in all three formats later.</span>
         </div>
         <div className="field">
-          <span>Template</span>
-          <TemplateGrid value={blueprint} onPick={pickTemplate} onPreview={setPreview} compact />
-          <span className="muted small">A template sets the structure, pacing, moves and style, modelled on the launch videos you picked. Press Preview to watch a sample.</span>
+          <span>
+            Template: {blueprint ? BLUEPRINT_BY_ID.get(blueprint)?.name ?? blueprint : "Claude picks"}{" "}
+            <button type="button" className="btn ghost small" onClick={() => setShowTemplates((x) => !x)}>{showTemplates ? "Hide templates" : "Choose or preview"}</button>
+          </span>
+          {showTemplates && (
+            <>
+              <TemplateGrid value={blueprint} onPick={pickTemplate} onPreview={setPreview} compact />
+              <span className="muted small">A template sets the structure, pacing, moves and style. Press Preview to watch a sample on real screens.</span>
+            </>
+          )}
         </div>
+        <label className="check">
+          <input type="checkbox" checked={autopilot} onChange={(e) => setAutopilot(e.target.checked)} />
+          <span>
+            <strong>Plan first, then produce on its own.</strong> <span className="muted small">Claude writes a production plan for you to approve. After that it writes the script, makes the voiceover and music, fetches stock and builds the video. Untick to start from a script instead.</span>
+          </span>
+        </label>
         {err && <p className="error">{err}</p>}
         <div className="row end">
           <button className="btn ghost" onClick={onClose}>Cancel</button>
-          <button className="btn primary" disabled={busy} onClick={create}>{busy ? "Creating…" : "Create"}</button>
+          <button className="btn primary" disabled={busy} onClick={create}>{busy ? "Creating…" : planning ? "Create and plan" : "Create"}</button>
         </div>
       </div>
       {preview && (

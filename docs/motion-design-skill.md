@@ -181,6 +181,41 @@ Real TaxStreem screens come alive: taps press real buttons, totals roll up, pane
 
 Transitions: push between beats, mark into the close; inside a journey the screens change with sheet, grow or push. Avoid: clicks that change nothing; figures that aren't on the screen; captions that describe the cursor; more than two journeys; phone and desktop screens in the same journey.
 
+### Manual Has Expired: Obituary (`obituary`)
+
+A manual habit gets the obituary poster every Nigerian already shares, an EXPIRED stamp slams on, and the real screen that replaced it takes over. From the Manual Has Expired campaign plan. Best for: campaign posts burying the paper ledger, the receipts box, the Excel VAT schedule or the trip to the tax office. 18-32s, 9:16, look `taxstreem`. Light throughout; the turn on theme dark. Music: a slow, slightly mock-solemn bed that cuts to calm modern electronic at the turn. Needs: a photo of the habit for the portrait (the icon works without one) and the product screens library.
+
+1. **Hook** (2.5-3s): sentence, mode type, mock-solemn ("We gathered today to say *goodbye*.").
+2. **Obituary** (6-8s): the `obituary` template; the habit's name in Title Case, dates, a wry epitaph that mocks the habit and never a person; the stamp lands about halfway, then "Manual has expired." word for word.
+3. **Second obituary (optional)** (5-6s): a related habit, transition push. Two at most.
+4. **Turn** (2.5s): sentence, mode type on theme dark: what took its place.
+5. **Replacement** (6-9s): flow on the real screen that replaced the habit: assemble, count, then press or point.
+6. **Close** (3s): cta, headline "Manual Has Expired", the pill and taxstreem.com; transition mark.
+
+Avoid: mocking a person, a job or a profession (accountants are partners); rewording the line; invented savings or user counts; revenue-service logos.
+
+### Manual vs TaxStreem (`manual-vs`)
+
+The same month done two ways side by side: the manual steps pile up in black and white, TaxStreem ticks them off in colour, and the manual side takes the stamp. From the campaign's Tuesday series. 20-45s, 9:16, look `taxstreem`. Needs: a photo or clip of a real person doing the chore by hand (a face beats a logo) and the TaxStreem screen for the same task. Times only from real recordings the team supplies.
+
+1. **Hook** (2.5-3s): sentence, mode build: "Same month." / "*Two ways.*"
+2. **Versus** (8-10s): the `versus` template; left is the manual way, right is TaxStreem, the same task and the same number of steps, ending with "You approve, it files".
+3. **Proof** (6-9s): flow on the TaxStreem screen: count, click, toast.
+4. **Verdict** (2.5s): sentence on theme blue: "Manual has *expired*."
+5. **Close** (3s): cta; transition mark.
+
+### Deadline Day (`deadline`)
+
+The calendar flips to the real due date, the alert arrives, and the return is worked out and filed before the day is out. 15-30s, 9:16, look `taxstreem`. Needs: the real statutory date and the library's deadline alert and return screens.
+
+1. **Hook** (2.5s): sentence, mode type ("It's the *21st*.").
+2. **Deadline** (4-5s): the `deadline` template flips to the due date; title names the tax and month; countdown pill.
+3. **Journey** (7-10s): flow from the alert to the return: point at the alert, the return grows or pushes in, the amount counts up, the file button is pressed, a confirmation lands.
+4. **Result** (2.5s): sentence on theme blue.
+5. **Close** (3s): cta; transition mark.
+
+Avoid: dates that aren't statutory; penalty figures without a source; fear as the whole message (end on relief).
+
 ## Product journeys (flow): rules and numbers
 
 - **Build, then act.** When the screen itself is part of the message (a dashboard, a return, a list), open with `assemble` at 0.5-0.8s: the parts rise in reading order over about 1.5s while the side bar and top bar wait, and any figure that will roll rides inside its card. Leave 1.6s before the first action.

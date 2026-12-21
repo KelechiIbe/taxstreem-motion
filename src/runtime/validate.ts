@@ -63,6 +63,17 @@ export function checkSpec(input: unknown, ctx: { imageIds: Set<string>; audioIds
       if (Array.isArray(props.cursor)) props.cursor = props.cursor.filter((q: any) => q && typeof q === "object" && num(q.x) !== undefined && num(q.y) !== undefined);
     }
     if (type === "flow") checkFlow(id, props, duration, checkMedia, errors, notes);
+    if (type === "obituary") {
+      if (!String(props.name ?? "").trim()) errors.push(`Scene "${id}" (obituary) needs props.name: the habit being buried, e.g. "The Paper Ledger".`);
+      if (props.media) checkMedia(id, props.media, "props.media", false);
+    }
+    if (type === "versus") {
+      for (const k of ["left", "right"]) {
+        const side = props[k];
+        if (!side || typeof side !== "object") errors.push(`Scene "${id}" (versus) needs props.${k}: {label, items, media?, time?}.`);
+        else if (side.media) checkMedia(id, side.media, `props.${k}.media`, false);
+      }
+    }
     if (type === "media" || type === "split") checkMedia(id, props.media ?? props.video ?? props.image, "props.media");
     if (type === "kinetic" && props.media) checkMedia(id, props.media, "props.media");
     if ((type === "sentence") && props.media) checkMedia(id, props.media, "props.media");

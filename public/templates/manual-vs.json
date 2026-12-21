@@ -1,0 +1,314 @@
+{
+ "version": 1,
+ "title": "Manual vs TaxStreem sample",
+ "format": "9:16",
+ "look": "taxstreem",
+ "theme": "light",
+ "scenes": [
+  {
+   "id": "hook",
+   "type": "sentence",
+   "duration": 3,
+   "props": {
+    "mode": "build",
+    "lines": [
+     {
+      "text": "Same month.",
+      "at": 0.15
+     },
+     {
+      "text": "*Two ways.*",
+      "at": 1.2
+     }
+    ]
+   }
+  },
+  {
+   "id": "versus",
+   "type": "versus",
+   "duration": 9,
+   "transition": "push",
+   "props": {
+    "title": "Closing November",
+    "highlight": [
+     "November"
+    ],
+    "left": {
+     "items": [
+      "Match bank alerts by hand",
+      "Rebuild the VAT schedule",
+      "Queue to file"
+     ],
+     "media": "office"
+    },
+    "right": {
+     "items": [
+      "Bank lines matched",
+      "VAT worked out",
+      "You approve, it files"
+     ],
+     "media": "dash",
+     "focus": {
+      "x": 0.5,
+      "y": 0
+     }
+    }
+   }
+  },
+  {
+   "id": "proof",
+   "type": "flow",
+   "duration": 8,
+   "transition": "push",
+   "props": {
+    "screens": [
+     {
+      "image": "dash",
+      "url": "app.taxstreem.com/dashboard"
+     }
+    ],
+    "steps": [
+     {
+      "at": 1.4,
+      "do": "count",
+      "box": {
+       "x": 0.598,
+       "y": 0.192,
+       "w": 0.18,
+       "h": 0.225
+      },
+      "value": 100379.38,
+      "prefix": "₦",
+      "decimals": 2,
+      "caption": "Your VAT, worked out *live*"
+     },
+     {
+      "at": 3.5,
+      "do": "point",
+      "box": {
+       "x": 0.673,
+       "y": 0.446,
+       "w": 0.299,
+       "h": 0.486
+      },
+      "label": "Next: 21 Aug",
+      "caption": "Every deadline in view"
+     },
+     {
+      "at": 5.7,
+      "do": "click",
+      "box": {
+       "x": 0.762,
+       "y": 0.121,
+       "w": 0.099,
+       "h": 0.041
+      },
+      "caption": "Your report in *one click*"
+     },
+     {
+      "at": 6.15,
+      "do": "toast",
+      "text": "Report exported"
+     }
+    ],
+    "kicker": "Dashboard"
+   }
+  },
+  {
+   "id": "verdict",
+   "type": "sentence",
+   "duration": 2.5,
+   "props": {
+    "mode": "type",
+    "lines": [
+     "Manual has *expired*."
+    ]
+   },
+   "theme": "blue",
+   "transition": "push"
+  },
+  {
+   "id": "close",
+   "type": "cta",
+   "duration": 3,
+   "transition": "mark",
+   "props": {
+    "headline": "Same Month, Less Work",
+    "highlight": [
+     "Less",
+     "Work"
+    ],
+    "cta": "Start free",
+    "url": "taxstreem.com"
+   }
+  }
+ ],
+ "assets": {
+  "dash": "/templates/dashboard.png",
+  "office": "/templates/img/office.jpg"
+ },
+ "library": {
+  "assets": {
+   "business/desktop/business-vat": "business/desktop/business-vat",
+   "business/iphone/business-vat": "business/iphone/business-vat"
+  },
+  "spec": {
+   "version": 1,
+   "title": "Manual vs TaxStreem sample",
+   "format": "9:16",
+   "look": "taxstreem",
+   "theme": "light",
+   "scenes": [
+    {
+     "id": "hook",
+     "type": "sentence",
+     "duration": 3,
+     "props": {
+      "mode": "build",
+      "lines": [
+       {
+        "text": "Same month.",
+        "at": 0.15
+       },
+       {
+        "text": "*Two ways.*",
+        "at": 1.2
+       }
+      ]
+     }
+    },
+    {
+     "id": "versus",
+     "type": "versus",
+     "duration": 9,
+     "transition": "push",
+     "props": {
+      "title": "Closing November",
+      "highlight": [
+       "November"
+      ],
+      "left": {
+       "items": [
+        "Match bank alerts by hand",
+        "Rebuild the VAT schedule",
+        "Queue to file"
+       ],
+       "media": "office"
+      },
+      "right": {
+       "items": [
+        "Bank lines matched",
+        "VAT worked out",
+        "You approve, it files"
+       ],
+       "media": "business/desktop/business-vat",
+       "focus": {
+        "x": 0.15,
+        "y": 0
+       }
+      }
+     }
+    },
+    {
+     "id": "proof",
+     "type": "flow",
+     "duration": 8,
+     "transition": "push",
+     "props": {
+      "screens": [
+       "business/iphone/business-vat"
+      ],
+      "steps": [
+       {
+        "at": 0.5,
+        "do": "assemble",
+        "caption": "The same month, *in TaxStreem*",
+        "parts": [
+         {
+          "x": 0.0462,
+          "y": 0,
+          "w": 0.9077,
+          "h": 0.1256
+         },
+         {
+          "x": 0.0462,
+          "y": 0.1422,
+          "w": 0.9077,
+          "h": 0.4988
+         },
+         {
+          "x": 0.0462,
+          "y": 0.66,
+          "w": 0.9077,
+          "h": 0.3081
+         }
+        ]
+       },
+       {
+        "at": 2.6,
+        "do": "count",
+        "target": "NOVEMBER RETURN",
+        "value": 541281,
+        "decimals": 2,
+        "prefix": "₦",
+        "box": {
+         "x": 0.0462,
+         "y": 0.1422,
+         "w": 0.9077,
+         "h": 0.4988
+        }
+       },
+       {
+        "at": 4.8,
+        "do": "click",
+        "target": "File November",
+        "caption": "You approve. *We file.*",
+        "box": {
+         "x": 0.0949,
+         "y": 0.5036,
+         "w": 0.8103,
+         "h": 0.0616
+        }
+       },
+       {
+        "at": 5.15,
+        "do": "toast",
+        "text": "Sent for filing",
+        "sub": "November VAT · Rev360"
+       }
+      ],
+      "kicker": "VAT"
+     }
+    },
+    {
+     "id": "verdict",
+     "type": "sentence",
+     "duration": 2.5,
+     "props": {
+      "mode": "type",
+      "lines": [
+       "Manual has *expired*."
+      ]
+     },
+     "theme": "blue",
+     "transition": "push"
+    },
+    {
+     "id": "close",
+     "type": "cta",
+     "duration": 3,
+     "transition": "mark",
+     "props": {
+      "headline": "Same Month, Less Work",
+      "highlight": [
+       "Less",
+       "Work"
+      ],
+      "cta": "Start free",
+      "url": "taxstreem.com"
+     }
+    }
+   ]
+  }
+ }
+}

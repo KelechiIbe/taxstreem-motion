@@ -8,6 +8,7 @@ import { clamp, ease, formatNumber, lerp, remap, rng, spring, springSteps, tween
 import type { Entry } from "./looks";
 import type { SceneSpec, Theme } from "./types";
 import { flow } from "./flow";
+import { obituary, versus } from "./campaign";
 
 export interface MediaFrame {
   source: CanvasImageSource & { width: number; height: number };
@@ -445,7 +446,7 @@ interface MediaDraw {
 }
 
 /** Draws an image or video frame into a box with a slow camera; a neutral placeholder if it's missing. */
-function drawMedia(c: SceneCtx, ctx: Ctx, id: string | undefined, props: Record<string, any>, box: { x: number; y: number; w: number; h: number }, o: MediaDraw = {}) {
+export function drawMedia(c: SceneCtx, ctx: Ctx, id: string | undefined, props: Record<string, any>, box: { x: number; y: number; w: number; h: number }, o: MediaDraw = {}) {
   const { s } = c;
   const u = s.u;
   const r = o.r ?? 0;
@@ -3679,6 +3680,8 @@ function drawDevice(c: SceneCtx, kind: "phone" | "laptop" | "browser", box: { x:
 
 export const TEMPLATES: Record<string, Template> = {
   flow,
+  obituary,
+  versus,
   sentence,
   verbs,
   doc,

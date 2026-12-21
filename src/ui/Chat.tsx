@@ -16,17 +16,22 @@ const STARTERS = [
   "A 6-second logo sting with the tagline Make taxes clearer for everyone.",
 ];
 
+const PLAN_STARTERS = [
+  "A 20-second Reel for Lagos shop owners: find where stock and cash go missing.",
+  "An obituary for the paper ledger, to open the Manual Has Expired campaign.",
+  "A 30-second LinkedIn walkthrough for accounting firms: take on a new client in the Partner Portal.",
+];
 const SCRIPT_STARTERS = [
   "Core idea: Meet Martina, TaxStreem's AI tax assistant.\nContext: business owners ask tax questions in plain English and she answers from Nigerian tax rules and their own books.\nAudience: SME owners on Instagram. Style: techy and glassy. About 25 seconds with a voiceover.",
   "Core idea: VAT is due on the 21st and TaxStreem files it for you.\nContext: \nAudience: \nPlatform and length: LinkedIn, 30 seconds. Style: corporate.",
-  "Replicate the sample I've attached for TaxStreem's e-invoicing launch. Keep its pacing and layout, use our colours.",
+  "Replicate the sample I've attached for the Partner Portal launch. Keep its pacing and layout, use our colours.",
   "Use this YouTube video as the reference for style and pacing: ",
 ];
 
 const KIND_LABEL: Record<string, string> = { image: "Image", video: "Clip", reference: "Sample", voice: "Voiceover", audio: "Music", document: "Document" };
 
 export function Chat(p: {
-  mode: "script" | "video";
+  mode: "plan" | "script" | "video";
   messages: MessageRow[];
   job: { kind: string; message: string; created_at: string } | null;
   lastError: string | null;
@@ -86,14 +91,16 @@ export function Chat(p: {
       <div className="msgs">
         {p.messages.length === 0 && (
           <div className="intro">
-            <h3>{p.mode === "script" ? "What's the idea?" : "What are we making?"}</h3>
+            <h3>{p.mode === "plan" ? "What's the brief?" : p.mode === "script" ? "What's the idea?" : "What are we making?"}</h3>
             <p className="muted small">
-              {p.mode === "script"
+              {p.mode === "plan"
+                ? "Say what the video is for, who should watch it and where it runs. Claude writes a production plan: the story, the screens, the claims it rests on, the media, voice and music, and the checks it ran. Approve it and the studio produces the video on its own."
+                : p.mode === "script"
                 ? "Share the core idea and the context: what it should say, who it's for, where it'll be posted, how long and the style. Attach a Word or PDF brief, screenshots, footage, a voiceover or a sample video to replicate, or paste a YouTube link. Claude writes an editable script; approve it and the video is built from it."
                 : "Describe the video: the message, who it's for, where it'll be posted and how long. Drop in product screenshots, footage, a voiceover or a track from Envato. Claude builds a first cut, checks the rendered frames, and you refine it here."}
             </p>
             <div className="stack">
-              {(p.mode === "script" ? SCRIPT_STARTERS : STARTERS).map((s) => (
+              {(p.mode === "plan" ? PLAN_STARTERS : p.mode === "script" ? SCRIPT_STARTERS : STARTERS).map((s) => (
                 <button key={s} className="starter" onClick={() => setText(s)}>{s}</button>
               ))}
             </div>
@@ -128,7 +135,11 @@ export function Chat(p: {
         <textarea
           value={text}
           placeholder={
-            p.mode === "script"
+            p.mode === "plan"
+              ? p.empty
+                ? "The brief: what it's for, who it's for, where it runs…"
+                : "Ask for a plan change: “make it 20 seconds”, “aim it at accountants”, “use the till screens”…"
+              : p.mode === "script"
               ? p.empty
                 ? "Core idea and context…"
                 : "Ask for a script change: “shorter hook”, “add a scene about deadlines”, “make it punchier”…"
