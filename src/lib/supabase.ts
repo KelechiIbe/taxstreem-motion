@@ -69,3 +69,55 @@ export async function upload(path: string, blob: Blob, contentType?: string) {
   if (error) throw new Error(error.message);
   signed.delete(path);
 }
+
+// Storage refuses any single file over the project's size limit (about 50 MB), and a full-HD export of a long film is
+// several times that. Such files are kept as numbered parts under the limit and joined again when they are downloaded.
+const PART_BYTES = 40 * 1024 * 1024;
+const partName = (path: string, i: number, n: number) => `${path}.part-${i + 1}-of-${n}`;
+
+/** Uploads a file of any size: whole when it fits, otherwise in parts. Returns how many objects it took. */
+export async function uploadLarge(path: string, blob: Blob, contentType: string, onPart?: (done: number, total: number) => void): Promise<number> {
+  if (blob.size <= PART_BYTES) {
+    await upload(path, blob, contentType);
+    return 1;
+  }
+  const n = Math.ceil(blob.size / PART_BYTES);
+  for (let i = 0; i < n; i++) {
+    onPart?.(i, n);
+    await upload(partName(path, i, n), blob.slice(i * PART_BYTES, Math.min(blob.size, (i + 1) * PART_BYTES)), contentType);
+  }
+  onPart?.(n, n);
+  return n;
+}
+
+/** The parts a file was saved in, in order, or null when it was saved whole. */
+export async function partsOf(path: string): Promise<string[] | null> {
+  const cut = path.lastIndexOf("/");
+  const dir = path.slice(0, cut);
+  const base = path.slice(cut + 1);
+  const { data, error } = await sb.storage.from(BUCKET).list(dir, { search: `${base}.part-`, limit: 1000 });
+  if (error) throw new Error(error.message);
+  const found = (data ?? [])
+    .map((o) => o.name)
+    .filter((nm) => nm.startsWith(`${base}.part-`))
+    .map((nm) => ({ nm, i: Number(nm.slice(base.length + 6).split("-of-")[0]), n: Number(nm.split("-of-")[1]) }))
+    .filter((x) => Number.isFinite(x.i) && Number.isFinite(x.n));
+  if (!found.length) return null;
+  const n = found[0].n;
+  if (found.length < n) throw new Error(`Only ${found.length} of the ${n} parts of this file are saved.`);
+  return found.sort((a, b) => a.i - b.i).map((x) => `${dir}/${x.nm}`);
+}
+
+/** Downloads a file saved whole or in parts, as one Blob. */
+export async function downloadLarge(path: string, type: string, onPart?: (done: number, total: number) => void): Promise<Blob> {
+  const parts = await partsOf(path);
+  const list = parts ?? [path];
+  const blobs: Blob[] = [];
+  for (let i = 0; i < list.length; i++) {
+    onPart?.(i, list.length);
+    const { data, error } = await sb.storage.from(BUCKET).download(list[i]);
+    if (error || !data) throw new Error(error?.message ?? "Couldn't download the file");
+    blobs.push(data);
+  }
+  return new Blob(blobs, { type });
+}

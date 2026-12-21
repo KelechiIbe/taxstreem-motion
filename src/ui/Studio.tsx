@@ -5,7 +5,7 @@ import { DOC_ACCEPT, isDocument, uploadDocument } from "../lib/documents";
 import { assetBlob, ensurePreview, uploadSample, uploadVideo } from "../lib/media";
 import { deleteProject } from "../lib/projects";
 import { Renderer, type Loaded } from "../lib/renderer";
-import { api, check, fileUrl, sb, upload } from "../lib/supabase";
+import { api, check, downloadLarge, fileUrl, partsOf, sb, upload } from "../lib/supabase";
 import { clipSounds, mediaIds } from "../runtime/audioplan";
 import { cuesIn, sfxPlan, sfxSettings } from "../runtime/sfx";
 import { getLook } from "../runtime/looks";
@@ -1058,16 +1058,38 @@ function AssetsPanel(p: {
 }
 
 function RendersPanel({ renders }: { renders: RenderRow[] }) {
-  const open = async (r: RenderRow) => window.open(await fileUrl(r.path), "_blank");
+  const [busy, setBusy] = useState<Record<string, string>>({});
+  const open = async (r: RenderRow) => {
+    try {
+      // a long film is saved in parts (storage takes about 50 MB per file): join them here into one MP4
+      const parts = r.size > 40 * 1024 * 1024 ? await partsOf(r.path) : null;
+      if (!parts) return void window.open(await fileUrl(r.path), "_blank");
+      const blob = await downloadLarge(r.path, "video/mp4", (done, total) => setBusy((b) => ({ ...b, [r.id]: `Downloading part ${done + 1} of ${total}…` })));
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = r.path.split("/").pop()!.replace(/-\d{13}(\.\w+)$/, "$1");
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+    } catch (e) {
+      alertOnce((e as Error).message);
+    } finally {
+      setBusy((b) => {
+        const { [r.id]: _, ...rest } = b;
+        return rest;
+      });
+    }
+  };
   return (
     <div className="list">
       {renders.length === 0 && <p className="muted small pad">Exports you save appear here for the whole team.</p>}
       {renders.map((r) => (
-        <button key={r.id} className="item" onClick={() => open(r)}>
+        <button key={r.id} className="item" disabled={!!busy[r.id]} onClick={() => open(r)}>
           <strong>v{r.version} · {r.format}</strong>
-          <div className="small muted">{(r.size / 1e6).toFixed(1)} MB · {new Date(r.created_at).toLocaleString()}</div>
+          <div className="small muted">{busy[r.id] ?? `${(r.size / 1e6).toFixed(1)} MB · ${new Date(r.created_at).toLocaleString()}`}</div>
         </button>
       ))}
     </div>
   );
 }
+
+const alertOnce = (msg: string) => window.alert(`Couldn't download the render: ${msg}`);
