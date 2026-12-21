@@ -21,6 +21,8 @@ interface StartBody {
   model?: string;
   /** import/imagegen: save to the team library instead of this video. */
   library?: boolean;
+  /** Who relayed the request, e.g. "Claude" for the team's assistant through the connector. */
+  via?: string;
 }
 
 const KINDS: Kind[] = ["generate", "review", "script", "import", "imagegen", "plan", "produce"];
@@ -45,7 +47,7 @@ export default handle(async (req) => {
   if (b.kind === "plan" && String(b.text ?? "").trim()) {
     const { data: m, error } = await me.db
       .from("motion_messages")
-      .insert({ project_id: b.projectId, role: "user", content: String(b.text).trim(), data: { attachments: b.attachments ?? [], by: me.name, plan: true } })
+      .insert({ project_id: b.projectId, role: "user", content: String(b.text).trim(), data: { attachments: b.attachments ?? [], by: me.name, ...(b.via ? { via: String(b.via).slice(0, 40) } : {}), plan: true } })
       .select("id")
       .single();
     if (error) throw new HttpError(500, error.message);
@@ -56,7 +58,7 @@ export default handle(async (req) => {
     if (!text && !b.attachments?.length) throw new HttpError(400, "Write a message or attach something first.");
     const { data: m, error } = await me.db
       .from("motion_messages")
-      .insert({ project_id: b.projectId, role: "user", content: text, data: { attachments: b.attachments ?? [], by: me.name, ...(b.kind === "script" ? { script: true } : {}), ...(b.fromScript ? { fromScript: true } : {}) } })
+      .insert({ project_id: b.projectId, role: "user", content: text, data: { attachments: b.attachments ?? [], by: me.name, ...(b.via ? { via: String(b.via).slice(0, 40) } : {}), ...(b.kind === "script" ? { script: true } : {}), ...(b.fromScript ? { fromScript: true } : {}) } })
       .select("id")
       .single();
     if (error) throw new HttpError(500, error.message);
