@@ -15,7 +15,7 @@ editable script (voiceover · words on screen · visual · seconds)  ── team
 chat + screenshots + clips + audio
         │
         ▼
-Claude Opus 5.5  ──writes──▶  VideoSpec (JSON: scenes, text, timings, camera, audio)
+Claude Opus 5.6  ──writes──▶  VideoSpec (JSON: scenes, text, timings, camera, audio)
         ▲                              │
         │                              ▼
   frame review  ◀── contact sheet ── seek(t) renderer (Canvas, in a Web Worker)
@@ -54,7 +54,7 @@ The approach follows the "automated motion design system" pattern (brief → str
 
 - **Netlify**: static app (Vite + React) and functions in `netlify/functions` (`motion-start`, background `motion-run` for scripts, videos, reviews, stock imports and AI images, background `motion-ingest` for licensed media, `mcp` and `mcp-oauth` for the Claude connector, `motion-stock`, `motion-envato`, `motion-lottie`, `motion-sfx`, `motion-cast`, `motion-avatar`, `motion-lexicon`, `motion-tts`, `motion-stt`, `motion-voices`, `motion-keys`). Merging to `main` deploys automatically; pull requests get deploy previews.
 - **Supabase**: shares The Bridge's project (`thebridgepodcast`). Same team logins and roles (`profiles`, `is_member()`, `has_role()`); tables prefixed `motion_`; files in the private `media` bucket under `motion/`. Migrations: `supabase/migrations/0001_motion.sql`, `0002_motion_v2.sql`.
-- **Claude**: `claude-opus-5-5` via the Messages API with a tool call for every answer (override with `MOTION_MODEL`). System prompt: `netlify/functions/_lib/prompts.ts`, built from the template catalog in `src/runtime/catalog.ts`.
+- **Claude**: `claude-opus-5-6` (Claude Opus 5.6) via the Messages API with a tool call for every answer (override with `MOTION_MODEL`). System prompt: `netlify/functions/_lib/prompts.ts`, built from the template catalog in `src/runtime/catalog.ts`.
 - **Knowledge base**: what Claude knows about TaxStreem beyond the code (the claims it may make, the nine audiences, the Manual Has Expired campaign, the feature inventory and the screens map) lives in the `motion_knowledge` table, not in this repository, because much of it is internal. Admins read and edit it under Settings; each document says whether plans, scripts, builds or reviews read it.
 - **ElevenLabs**: TTS with timestamps on the newest model available to the key (Eleven v4, then v3, then Multilingual v2; v4 and v3 read delivery tags such as `[warmly]`, which never reach the captions), Eleven Music for autopilot's soundtracks (composed to the script's length, instrumental), Scribe for uploaded recordings, voices from The Bridge's cast plus the library, and image generation (the key needs the Image & Video permission; override the model with `MOTION_IMAGE_MODEL`).
 - **Envato Elements**: catalogue search in the studio through `https://mcp.envato.com/mcp` (no key needed). Licensing and downloading happen on Envato, by a person or by their Claude through Envato's official connector, which only signs in Envato's listed assistants; the files reach the studio through the TaxStreem Motion connector with their licence certificates.
