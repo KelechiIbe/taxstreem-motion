@@ -82,9 +82,40 @@ export async function importLottie(db: SupabaseClient, item: Pick<LottieItem, "j
 }
 
 /** The best match for a lottie: request: the first that downloads, parses and isn't a huge raster-filled file. */
-export async function lottieForRequest(db: SupabaseClient, query: string, projectId: string | null) {
-  const found = await lottieSearch(query, 6);
-  for (const it of found.items) {
+/**
+ * Finds a free animation for "lottie:<words>" and imports it. When a chooser is given it sees the first results'
+ * poster frames and picks the one that fits (search order alone often puts clip art first).
+ */
+export async function lottieForRequest(db: SupabaseClient, query: string, projectId: string | null, choose?: (query: string, posters: { mime: string; data: string }[]) => Promise<number>) {
+  const found = await lottieSearch(query, 8);
+  let items = found.items;
+  if (choose && items.length > 1) {
+    const withPosters: { it: LottieItem; poster: { mime: string; data: string } }[] = [];
+    await Promise.all(
+      items.slice(0, 6).map(async (it, i) => {
+        if (!it.preview) return;
+        try {
+          const r = await fetch(it.preview);
+          const type = (r.headers.get("content-type") ?? "").split(";")[0];
+          const buf = Buffer.from(await r.arrayBuffer());
+          if (r.ok && /^image\/(png|jpeg|webp|gif)$/.test(type) && buf.length < 3_000_000) withPosters[i] = { it, poster: { mime: type, data: buf.toString("base64") } };
+        } catch {
+          /* no poster: left out of the choice */
+        }
+      }),
+    );
+    const shown = withPosters.filter(Boolean);
+    if (shown.length > 1) {
+      try {
+        const k = await choose(query, shown.map((x) => x.poster));
+        const pick = shown[k]?.it;
+        if (pick) items = [pick, ...items.filter((x) => x !== pick)];
+      } catch {
+        /* keep search order */
+      }
+    }
+  }
+  for (const it of items) {
     try {
       return { asset: await importLottie(db, it, projectId), item: it };
     } catch {
