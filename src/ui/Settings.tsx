@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, sb } from "../lib/supabase";
 import { TopBar, type Me } from "./App";
+import { Pronunciation } from "./Pronunciation";
 
 type Status = Record<string, { set: boolean; last4: string; source: string }>;
 type SaveResult = { status: Status; message: string; ok: boolean };
@@ -37,6 +38,7 @@ export function Settings({ me }: { me: Me }) {
           ))}
         </section>
         <Knowledge admin={me.role === "admin"} />
+        <Pronunciation canEdit={me.role === "admin" || me.role === "producer"} />
         <Connector />
         <section className="panel stack" style={{ marginTop: 16 }}>
           <h2 style={{ margin: 0 }}>How it works</h2>

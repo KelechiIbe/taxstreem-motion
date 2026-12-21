@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BUCKET } from "./db";
 import { HttpError } from "./http";
+import { dictionaryFor, type Locator } from "./lexicon";
 
 export interface Word {
   text: string;
@@ -19,11 +20,13 @@ export const VOICE_MODELS = ["eleven_v4", "eleven_v3", "eleven_multilingual_v2"]
 const TAG = /\[[^\]\n]{1,40}\]/g;
 const takesTags = (model: string) => /^eleven_v[34]/.test(model);
 
-async function speak(key: string, model: string, voiceId: string, text: string, s: any): Promise<{ audio: string; alignment: any }> {
+export async function speak(key: string, model: string, voiceId: string, text: string, s: any, dict?: Locator | null): Promise<{ audio: string; alignment: any }> {
   const expressive = takesTags(model);
+  // the team's pronunciation list (NRS, LIRS, Rev360...) rides along with every request
+  const locators = dict ? { pronunciation_dictionary_locators: [dict] } : {};
   const body = expressive
-    ? { text, model_id: model }
-    : { text: text.replace(TAG, "").replace(/\s{2,}/g, " ").trim(), model_id: model, voice_settings: { stability: s.stability ?? 0.5, similarity_boost: s.similarity ?? 0.8, style: s.style ?? 0.15, use_speaker_boost: s.speakerBoost ?? true, speed: s.speed ?? 1 } };
+    ? { text, model_id: model, ...locators }
+    : { text: text.replace(TAG, "").replace(/\s{2,}/g, " ").trim(), model_id: model, ...locators, voice_settings: { stability: s.stability ?? 0.5, similarity_boost: s.similarity ?? 0.8, style: s.style ?? 0.15, use_speaker_boost: s.speakerBoost ?? true, speed: s.speed ?? 1 } };
   const call = async (url: string, payload: unknown) => {
     const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "xi-api-key": key }, body: JSON.stringify(payload) });
     const out: any = await res.json().catch(() => ({}));
@@ -40,7 +43,7 @@ async function speak(key: string, model: string, voiceId: string, text: string, 
   } catch (e) {
     // the newest models are also served as a one-voice dialogue, with timings
     if (!expressive || (e as any).code === 401) throw e;
-    return await call("https://api.elevenlabs.io/v1/text-to-dialogue/with-timestamps?output_format=mp3_44100_192", { inputs: [{ text, voice_id: voiceId }], model_id: model });
+    return await call("https://api.elevenlabs.io/v1/text-to-dialogue/with-timestamps?output_format=mp3_44100_192", { inputs: [{ text, voice_id: voiceId }], model_id: model, ...locators });
   }
 }
 
@@ -57,9 +60,18 @@ export async function makeVoiceover(
   let got: { audio: string; alignment: any } | null = null;
   let model = "";
   const tried: string[] = [];
+  const dict = await dictionaryFor(db, key);
   for (const m of order) {
     try {
-      got = await speak(key, m, o.voiceId, text, s);
+      try {
+        got = await speak(key, m, o.voiceId, text, s, dict.locator);
+      } catch (e) {
+        // a dictionary ElevenLabs no longer has shouldn't cost the voiceover
+        if (!dict.locator || !/pronunciation|dictionar/i.test((e as Error).message)) throw e;
+        dict.error = `the pronunciation list was skipped: ${(e as Error).message}`;
+        dict.locator = null;
+        got = await speak(key, m, o.voiceId, text, s, null);
+      }
       model = m;
       break;
     } catch (e) {
@@ -78,7 +90,7 @@ export async function makeVoiceover(
   const name = `${o.voiceName || "Voiceover"}: ${spoken.slice(0, 48)}${spoken.length > 48 ? "…" : ""}`;
   const { data: asset, error } = await db
     .from("motion_assets")
-    .insert({ project_id: o.projectId, kind: "voice", name, path, mime: "audio/mpeg", meta: { words, text: spoken, script: text, duration, voiceId: o.voiceId, voiceName: o.voiceName ?? "", model, source: "elevenlabs" } })
+    .insert({ project_id: o.projectId, kind: "voice", name, path, mime: "audio/mpeg", meta: { words, text: spoken, script: text, duration, voiceId: o.voiceId, voiceName: o.voiceName ?? "", model, source: "elevenlabs", pronunciation: dict.locator ? { rules: dict.rules, dictionary: dict.locator.pronunciation_dictionary_id } : dict.error ? { error: dict.error } : null } })
     .select("*")
     .single();
   if (error) throw new HttpError(500, error.message);
