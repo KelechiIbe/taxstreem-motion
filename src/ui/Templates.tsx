@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Playback } from "../lib/audio";
 import { Renderer, type Loaded } from "../lib/renderer";
+import { loadScreens } from "../lib/screens";
+import { fileUrl } from "../lib/supabase";
 import { BLUEPRINTS, BLUEPRINT_BY_ID } from "../runtime/blueprints";
 import type { Format, VideoSpec } from "../runtime/types";
 import { Player } from "./Player";
@@ -59,18 +61,33 @@ export function TemplatePreview(p: { id: string; onClose: () => void; onUse?: (i
   const [format, setFormat] = useState<Format>(b.format);
   const [info, setInfo] = useState<Loaded | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [onLibrary, setOnLibrary] = useState<boolean | null>(null);
   useEffect(() => {
     (async () => {
       try {
-        const raw = (await (await fetch(`/templates/${p.id}.json`)).json()) as VideoSpec & { assets?: Record<string, string> };
+        type Sample = VideoSpec & { assets?: Record<string, string>; library?: { assets: Record<string, string>; spec: VideoSpec } };
+        const raw = (await (await fetch(`/templates/${p.id}.json`)).json()) as Sample;
+        let use: VideoSpec = raw;
+        let urls: Record<string, string> = raw.assets ?? {};
+        // samples that can play on the real screens library do, once it's imported (signed URLs; nothing public)
+        if (raw.library) {
+          const shelf = await loadScreens().catch(() => []);
+          const byKey = new Map(shelf.map((a) => [String(a.meta?.key), a] as const));
+          const want = Object.entries(raw.library.assets);
+          if (want.length && want.every(([, key]) => byKey.has(key))) {
+            urls = Object.fromEntries(await Promise.all(want.map(async ([id, key]) => [id, await fileUrl(byKey.get(key)!.path)] as const)));
+            use = raw.library.spec;
+            setOnLibrary(true);
+          } else setOnLibrary(false);
+        }
         const images: Record<string, ImageBitmap> = {};
         await Promise.all(
-          Object.entries(raw.assets ?? {}).map(async ([key, url]) => {
+          Object.entries(urls).map(async ([key, url]) => {
             images[key] = await createImageBitmap(await (await fetch(url)).blob());
           }),
         );
         if (Object.keys(images).length) renderer.sendImages(images);
-        const { assets: _a, ...clean } = raw;
+        const { assets: _a, library: _l, ...clean } = use as Sample;
         setSpec(clean as VideoSpec);
       } catch (e) {
         setErr(`Couldn't load the sample: ${(e as Error).message}`);
@@ -102,6 +119,8 @@ export function TemplatePreview(p: { id: string; onClose: () => void; onUse?: (i
           <Player renderer={renderer} duration={info?.duration ?? 0} timings={info?.timings ?? []} format={format} playback={playback} busy={spec ? null : "Loading the sample"} tRef={tRef} />
         </div>
         {err && <p className="error">{err}</p>}
+        {onLibrary === false && <p className="muted small" style={{ margin: 0 }}>This sample plays on an older TaxStreem screen. Import the product screens library (Assets, Product screens) to watch it on today's screens.</p>}
+        {onLibrary && <p className="muted small" style={{ margin: 0 }}>Playing on real screens from your product screens library.</p>}
         <div className="tpl-about small">
           <p style={{ margin: 0 }}>
             <strong>Best for:</strong> {b.bestFor} <strong>Length:</strong> {b.length[0]}–{b.length[1]}s. <strong>Style:</strong> {b.look}. <strong>Music:</strong> {b.music}

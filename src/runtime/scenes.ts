@@ -7,6 +7,7 @@ import { type Ctx, type LaidWord, type Palette, type Stage, type TextLayout } fr
 import { clamp, ease, formatNumber, lerp, remap, rng, spring, springSteps, tween } from "./lib";
 import type { Entry } from "./looks";
 import type { SceneSpec, Theme } from "./types";
+import { flow } from "./flow";
 
 export interface MediaFrame {
   source: CanvasImageSource & { width: number; height: number };
@@ -36,7 +37,7 @@ export type Template = (c: SceneCtx) => void;
 
 // ---------------------------------------------------------------- shared motion helpers
 
-const M = () => D.activeLook().motion;
+export const M = () => D.activeLook().motion;
 
 /** Spring shaped by the look: snappier for punchy looks, bouncier for playful ones. */
 export const sp = (t: number, settle = 0.7, bounce = 0) => spring(t, settle * M().settle, Math.min(0.5, bounce + M().bounce));
@@ -116,7 +117,7 @@ function wordEntry(c: SceneCtx, l: TextLayout, w: LaidWord, p: number, o: WordOp
 }
 
 /** Headline words enter in the look's style (rise from a mask, pop, blur in, slide, type). */
-function riseWords(c: SceneCtx, l: TextLayout, start: number, o: WordOpts) {
+export function riseWords(c: SceneCtx, l: TextLayout, start: number, o: WordOpts) {
   const { ctx, t } = c;
   const entry = o.entry ?? M().entry;
   if (entry === "type") return typewriter(c, l, start, o);
@@ -158,7 +159,7 @@ function typeWords(c: SceneCtx, l: TextLayout, start: number, o: WordOpts & { pe
   return start + l.words.length * per;
 }
 
-function withFade(ctx: Ctx, p: number, dy: number, fn: () => void) {
+export function withFade(ctx: Ctx, p: number, dy: number, fn: () => void) {
   if (p <= 0.001) return;
   ctx.save();
   ctx.globalAlpha *= clamp(p);
@@ -167,23 +168,23 @@ function withFade(ctx: Ctx, p: number, dy: number, fn: () => void) {
   ctx.restore();
 }
 
-function scaleAbout(ctx: Ctx, cx: number, cy: number, k: number) {
+export function scaleAbout(ctx: Ctx, cx: number, cy: number, k: number) {
   ctx.translate(cx, cy);
   ctx.scale(k, k);
   ctx.translate(-cx, -cy);
 }
 
 /** Headline colours: two-tone when the highlight is the text colour (TaxStreem on blue). */
-function headColors(c: SceneCtx, hasHighlight: boolean) {
+export function headColors(c: SceneCtx, hasHighlight: boolean) {
   const pal = c.pal;
   if (pal.highlight === pal.fg) return { color: pal.fg, hl: pal.fg, dimAlpha: hasHighlight ? 0.72 : undefined };
   return { color: pal.fg, hl: pal.highlight, dimAlpha: undefined };
 }
 
-function str(v: unknown, fallback = ""): string {
+export function str(v: unknown, fallback = ""): string {
   return v === undefined || v === null ? fallback : String(v);
 }
-function arr<T = any>(v: unknown): T[] {
+export function arr<T = any>(v: unknown): T[] {
   return Array.isArray(v) ? (v as T[]) : [];
 }
 
@@ -192,7 +193,7 @@ function checkOverflow(c: SceneCtx, l: TextLayout, what: string) {
 }
 
 /** Title block (kicker + title + sub) used by several templates. Returns the bottom y. */
-function headerBlock(c: SceneCtx, x: number, y: number, maxW: number, o: { kicker?: string; title?: string; sub?: string; size: number; align?: "left" | "center"; start?: number; maxLines?: number; highlight?: string[] }): { bottom: number; end: number } {
+export function headerBlock(c: SceneCtx, x: number, y: number, maxW: number, o: { kicker?: string; title?: string; sub?: string; size: number; align?: "left" | "center"; start?: number; maxLines?: number; highlight?: string[] }): { bottom: number; end: number } {
   const { ctx, s, pal } = c;
   const u = s.u;
   const start = o.start ?? 0.1;
@@ -224,7 +225,7 @@ function headerBlock(c: SceneCtx, x: number, y: number, maxW: number, o: { kicke
 // ---------------------------------------------------------------- templates
 
 /** Browser chrome and other product-UI colours: always the light app, whatever the look. */
-const UI = { bar: D.BRAND.surface1, line: D.BRAND.line, quiet: D.BRAND.ink400, muted: D.BRAND.ink500 };
+export const UI = { bar: D.BRAND.surface1, line: D.BRAND.line, quiet: D.BRAND.ink400, muted: D.BRAND.ink500 };
 
 const title: Template = (c) => {
   const { ctx, s, p, pal, t } = c;
@@ -418,7 +419,7 @@ const stat: Template = (c) => {
 };
 
 /** Seconds into a clip for this moment of the scene: start, speed, end and loop props. */
-function mediaTime(c: SceneCtx, id: string | undefined, p: Record<string, any>, t = c.t): number {
+export function mediaTime(c: SceneCtx, id: string | undefined, p: Record<string, any>, t = c.t): number {
   const info = c.mediaInfo(id);
   if (!info || !info.duration) return 0;
   const start = Math.max(0, +p.start || 0);
@@ -509,6 +510,99 @@ const GRADES: Record<string, string> = {
 interface Focus { x: number; y: number; w: number; h: number; at: number; label?: string; spotlight?: boolean; zoom?: number }
 interface CursorPt { x: number; y: number; at: number; click?: boolean }
 
+// ---------------------------------------------------------------- device frames (screenshot and flow)
+
+export type FrameKind = "browser" | "phone" | "none";
+export interface Shell {
+  kind: FrameKind;
+  /** Where the picture goes; r is its corner radius (0 for a browser, whose bottom corners round with the window). */
+  screen: { x: number; y: number; w: number; h: number; r: number };
+  radius: number;
+}
+
+const FRAME_CHROME = 0.06;
+const PHONE_BEZEL = 0.035;
+
+/** Width over height of a frame that shows a picture of aspect `ar` whole. */
+export function frameAspect(kind: FrameKind, ar: number): number {
+  if (kind === "browser") return ar / (1 + FRAME_CHROME * ar);
+  if (kind === "phone") return ar / (1 - 2 * PHONE_BEZEL + 2 * PHONE_BEZEL * ar);
+  return ar;
+}
+
+/** Draws a browser window, a phone or a plain card at (fx, fy, fw, fh) and returns where its screen sits. */
+export function deviceShell(c: SceneCtx, ctx: Ctx, kind: FrameKind, fx: number, fy: number, fw: number, fh: number, url: string): Shell {
+  const u = c.s.u;
+  const pal = c.pal;
+  const radius = kind === "phone" ? fw * 0.13 : 22 * u;
+  if (kind === "browser") {
+    D.card(ctx, fx, fy, fw, fh, radius, "#FFFFFF", u, { border: c.theme === "light" ? pal.cardBorder : undefined, elevation: 1.2, keepRadius: true });
+    const bh = fw * FRAME_CHROME;
+    ctx.fillStyle = UI.bar;
+    ctx.save();
+    D.rrect(ctx, fx, fy, fw, fh, radius);
+    ctx.clip();
+    ctx.fillRect(fx, fy, fw, bh);
+    ctx.fillStyle = UI.line;
+    ctx.fillRect(fx, fy + bh - 1, fw, Math.max(1, u * 1.5));
+    ctx.restore();
+    const dot = bh * 0.2;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.arc(fx + bh * 0.5 + i * dot * 2.6, fy + bh / 2, dot / 2, 0, Math.PI * 2);
+      ctx.fillStyle = "#DADDE4";
+      ctx.fill();
+    }
+    const us = bh * 0.34;
+    const uw = Math.min(fw * 0.5, D.measure(ctx, url, us, 500) + bh * 1.4);
+    D.rrect(ctx, fx + fw / 2 - uw / 2, fy + bh * 0.2, uw, bh * 0.6, bh * 0.3);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fill();
+    D.icon(ctx, "lock", fx + fw / 2 - uw / 2 + bh * 0.28, fy + bh / 2 - us * 0.5, us, UI.quiet, 1, 2.2);
+    D.text(ctx, url, fx + fw / 2 + bh * 0.18, fy + bh / 2 + us * 0.36, us, 500, UI.muted, "center");
+    return { kind, radius, screen: { x: fx, y: fy + bh, w: fw, h: fh - bh, r: 0 } };
+  }
+  if (kind === "phone") {
+    D.card(ctx, fx, fy, fw, fh, radius, "#0A0A0A", u, { elevation: 1.3, keepRadius: true, surface: D.activeLook().surface === "sticker" ? "sticker" : "solid" });
+    const b = fw * PHONE_BEZEL;
+    return { kind, radius, screen: { x: fx + b, y: fy + b, w: fw - 2 * b, h: fh - 2 * b, r: radius - b } };
+  }
+  D.card(ctx, fx, fy, fw, fh, radius, "#FFFFFF", u, { border: c.theme === "light" ? pal.cardBorder : undefined, elevation: 1.2, keepRadius: true });
+  return { kind, radius, screen: { x: fx, y: fy, w: fw, h: fh, r: radius } };
+}
+
+/** The path of a device's screen (a browser window rounds only its bottom corners). */
+export function shellPath(sh: Shell): Path2D {
+  const { screen, radius } = sh;
+  if (screen.r > 0) return D.rrectPath(screen.x, screen.y, screen.w, screen.h, screen.r);
+  const path = new Path2D();
+  if (sh.kind === "browser") {
+    const r = radius;
+    path.moveTo(screen.x, screen.y);
+    path.lineTo(screen.x + screen.w, screen.y);
+    path.lineTo(screen.x + screen.w, screen.y + screen.h - r);
+    path.arcTo(screen.x + screen.w, screen.y + screen.h, screen.x + screen.w - r, screen.y + screen.h, r);
+    path.lineTo(screen.x + r, screen.y + screen.h);
+    path.arcTo(screen.x, screen.y + screen.h, screen.x, screen.y + screen.h - r, r);
+    path.closePath();
+  } else path.rect(screen.x, screen.y, screen.w, screen.h);
+  return path;
+}
+
+export function clipShell(ctx: Ctx, sh: Shell) {
+  ctx.clip(shellPath(sh));
+}
+
+/** The phone's dynamic island, drawn over the screen. */
+export function shellIsland(ctx: Ctx, sh: Shell) {
+  if (sh.kind !== "phone") return;
+  const s = sh.screen;
+  const iw = s.w * 0.28;
+  D.rrect(ctx, s.x + s.w / 2 - iw / 2, s.y + s.w * 0.03, iw, s.w * 0.075, s.w * 0.04);
+  ctx.fillStyle = "#0A0A0A";
+  ctx.fill();
+}
+
 const screenshot: Template = (c) => {
   const { ctx, s, p, pal, t } = c;
   const u = s.u;
@@ -533,10 +627,8 @@ const screenshot: Template = (c) => {
       area = { x: s.safe.x, y: s.safe.y + th, w: s.safe.w, h: s.safe.h - th };
     }
   }
-  const chrome = frameKind === "browser" ? 0.06 : 0;
-  const bez = frameKind === "phone" ? 0.035 : 0;
   // frame size from the image aspect
-  const fwOverH = frameKind === "browser" ? ar / (1 + chrome * ar) : frameKind === "phone" ? ar / (1 - 2 * bez + 2 * bez * ar) : ar;
+  const fwOverH = frameAspect(frameKind, ar);
   // Wide screenshots in tall or square videos are cropped into a bigger window and the camera
   // pans across them; shrinking a whole dashboard to phone width makes it unreadable.
   const crop = !s.landscape && frameKind !== "phone" && ar > 1.2 && p.crop !== false;
@@ -566,48 +658,13 @@ const screenshot: Template = (c) => {
   const device = (ctx: Ctx) => {
     // frame entry
     const ep = sp(t - 0.15, 0.95);
-    const radius = (frameKind === "phone" ? fw * 0.13 : 22 * u);
     ctx.save();
     ctx.globalAlpha *= clamp(ep * 1.4);
     ctx.translate(0, (1 - ep) * 70 * u);
     scaleAbout(ctx, fx + fw / 2, fy + fh / 2, 0.94 + 0.06 * ep);
     // device body
-    let screen = { x: fx, y: fy, w: fw, h: fh, r: radius };
-    if (frameKind === "browser") {
-      D.card(ctx, fx, fy, fw, fh, radius, "#FFFFFF", u, { border: c.theme === "light" ? pal.cardBorder : undefined, elevation: 1.2, keepRadius: true });
-      const bh = fw * chrome;
-      ctx.fillStyle = UI.bar;
-      ctx.save();
-      D.rrect(ctx, fx, fy, fw, fh, radius);
-      ctx.clip();
-      ctx.fillRect(fx, fy, fw, bh);
-      ctx.fillStyle = UI.line;
-      ctx.fillRect(fx, fy + bh - 1, fw, Math.max(1, u * 1.5));
-      ctx.restore();
-      const dot = bh * 0.2;
-      for (let i = 0; i < 3; i++) {
-        ctx.beginPath();
-        ctx.arc(fx + bh * 0.5 + i * dot * 2.6, fy + bh / 2, dot / 2, 0, Math.PI * 2);
-        ctx.fillStyle = "#DADDE4";
-        ctx.fill();
-      }
-      const url = str(p.url, "app.taxstreem.com");
-      const us = bh * 0.34;
-      const uw = Math.min(fw * 0.5, D.measure(ctx, url, us, 500) + bh * 1.4);
-      D.rrect(ctx, fx + fw / 2 - uw / 2, fy + bh * 0.2, uw, bh * 0.6, bh * 0.3);
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fill();
-      D.icon(ctx, "lock", fx + fw / 2 - uw / 2 + bh * 0.28, fy + bh / 2 - us * 0.5, us, UI.quiet, 1, 2.2);
-      D.text(ctx, url, fx + fw / 2 + bh * 0.18, fy + bh / 2 + us * 0.36, us, 500, UI.muted, "center");
-      screen = { x: fx, y: fy + bh, w: fw, h: fh - bh, r: 0 };
-    } else if (frameKind === "phone") {
-      D.card(ctx, fx, fy, fw, fh, radius, "#0A0A0A", u, { elevation: 1.3, keepRadius: true, surface: D.activeLook().surface === "sticker" ? "sticker" : "solid" });
-      const b = fw * bez;
-      screen = { x: fx + b, y: fy + b, w: fw - 2 * b, h: fh - 2 * b, r: radius - b };
-    } else {
-      D.card(ctx, fx, fy, fw, fh, radius, "#FFFFFF", u, { border: c.theme === "light" ? pal.cardBorder : undefined, elevation: 1.2, keepRadius: true });
-      screen = { x: fx, y: fy, w: fw, h: fh, r: radius };
-    }
+    const shell = deviceShell(c, ctx, frameKind, fx, fy, fw, fh, str(p.url, "app.taxstreem.com"));
+    const screen = shell.screen;
     // screen content with the camera: base size covers the screen, focus regions zoom in
     const bw = crop ? Math.max(screen.w, screen.h * ar) : screen.w;
     const bh = crop ? bw / ar : screen.h;
@@ -641,20 +698,7 @@ const screenshot: Template = (c) => {
       if (t >= f.at) active = i;
     });
     ctx.save();
-    if (screen.r > 0) D.rrect(ctx, screen.x, screen.y, screen.w, screen.h, screen.r);
-    else if (frameKind === "browser") {
-      // round only the bottom corners
-      ctx.beginPath();
-      const r = radius;
-      ctx.moveTo(screen.x, screen.y);
-      ctx.lineTo(screen.x + screen.w, screen.y);
-      ctx.lineTo(screen.x + screen.w, screen.y + screen.h - r);
-      ctx.arcTo(screen.x + screen.w, screen.y + screen.h, screen.x + screen.w - r, screen.y + screen.h, r);
-      ctx.lineTo(screen.x + r, screen.y + screen.h);
-      ctx.arcTo(screen.x, screen.y + screen.h, screen.x, screen.y + screen.h - r, r);
-      ctx.closePath();
-    } else ctx.rect(screen.x, screen.y, screen.w, screen.h);
-    ctx.clip();
+    clipShell(ctx, shell);
     ctx.fillStyle = UI.bar;
     ctx.fillRect(screen.x, screen.y, screen.w, screen.h);
     if (img) ctx.drawImage(img, dx, dy, dw, dh);
@@ -689,13 +733,7 @@ const screenshot: Template = (c) => {
       }
     }
     ctx.restore();
-    if (frameKind === "phone") {
-      // dynamic island
-      const iw = screen.w * 0.28;
-      D.rrect(ctx, screen.x + screen.w / 2 - iw / 2, screen.y + screen.w * 0.03, iw, screen.w * 0.075, screen.w * 0.04);
-      ctx.fillStyle = "#0A0A0A";
-      ctx.fill();
-    }
+    shellIsland(ctx, shell);
     // callout labels (drawn above the frame, may overflow it)
     focus.forEach((f, i) => {
       if (!f.label) return;
@@ -3640,6 +3678,7 @@ function drawDevice(c: SceneCtx, kind: "phone" | "laptop" | "browser", box: { x:
 }
 
 export const TEMPLATES: Record<string, Template> = {
+  flow,
   sentence,
   verbs,
   doc,

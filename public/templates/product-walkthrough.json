@@ -1,0 +1,255 @@
+{
+ "version": 1,
+ "title": "Product Walkthrough sample",
+ "format": "9:16",
+ "look": "taxstreem",
+ "theme": "light",
+ "scenes": [
+  {
+   "id": "hook",
+   "type": "sentence",
+   "duration": 3,
+   "props": {
+    "mode": "dolly",
+    "sparkles": true,
+    "lines": [
+     {
+      "text": "Still doing VAT",
+      "at": 0.15
+     },
+     {
+      "text": "*by hand*?",
+      "at": 1.3
+     }
+    ]
+   }
+  },
+  {
+   "id": "journey",
+   "type": "flow",
+   "duration": 8,
+   "transition": "push",
+   "props": {
+    "kicker": "Dashboard",
+    "screens": [
+     {
+      "image": "dash",
+      "url": "app.taxstreem.com/dashboard"
+     }
+    ],
+    "steps": [
+     {
+      "at": 1.4,
+      "do": "count",
+      "box": {
+       "x": 0.598,
+       "y": 0.192,
+       "w": 0.18,
+       "h": 0.225
+      },
+      "value": 100379.38,
+      "prefix": "₦",
+      "decimals": 2,
+      "caption": "Your VAT, worked out *live*"
+     },
+     {
+      "at": 3.5,
+      "do": "point",
+      "box": {
+       "x": 0.673,
+       "y": 0.446,
+       "w": 0.299,
+       "h": 0.486
+      },
+      "label": "Next: 21 Aug",
+      "caption": "Every deadline in view"
+     },
+     {
+      "at": 5.7,
+      "do": "click",
+      "box": {
+       "x": 0.762,
+       "y": 0.121,
+       "w": 0.099,
+       "h": 0.041
+      },
+      "caption": "Your report in *one click*"
+     },
+     {
+      "at": 6.15,
+      "do": "toast",
+      "text": "Report exported"
+     }
+    ]
+   }
+  },
+  {
+   "id": "result",
+   "type": "sentence",
+   "duration": 2.5,
+   "theme": "blue",
+   "transition": "push",
+   "props": {
+    "mode": "type",
+    "lines": [
+     {
+      "text": "Filed before the *21st*.",
+      "at": 0.15
+     }
+    ]
+   }
+  },
+  {
+   "id": "close",
+   "type": "cta",
+   "duration": 3,
+   "transition": "mark",
+   "props": {
+    "headline": "See It Work On Your Business",
+    "highlight": [
+     "Your",
+     "Business"
+    ],
+    "cta": "Start free",
+    "url": "taxstreem.com"
+   }
+  }
+ ],
+ "assets": {
+  "dash": "/templates/dashboard.png"
+ },
+ "library": {
+  "assets": {
+   "prod": "business/iphone/business-inventory-production",
+   "runopen": "business/iphone/business-inventory-production--run-open"
+  },
+  "spec": {
+   "version": 1,
+   "title": "Product Walkthrough sample",
+   "format": "9:16",
+   "look": "taxstreem",
+   "theme": "light",
+   "scenes": [
+    {
+     "id": "hook",
+     "type": "sentence",
+     "duration": 3,
+     "props": {
+      "mode": "dolly",
+      "sparkles": true,
+      "lines": [
+       {
+        "text": "Know what every",
+        "at": 0.15
+       },
+       {
+        "text": "*batch* costs.",
+        "at": 1.3
+       }
+      ]
+     }
+    },
+    {
+     "id": "journey",
+     "type": "flow",
+     "duration": 9,
+     "transition": "push",
+     "props": {
+      "kicker": "Inventory",
+      "screens": [
+       "prod",
+       "runopen"
+      ],
+      "steps": [
+       {
+        "at": 1.3,
+        "do": "click",
+        "box": {
+         "x": 0.046,
+         "y": 0.49,
+         "w": 0.908,
+         "h": 0.125
+        },
+        "caption": "Open a production run"
+       },
+       {
+        "at": 1.65,
+        "do": "go",
+        "to": "runopen",
+        "via": "grow"
+       },
+       {
+        "at": 2.5,
+        "do": "count",
+        "box": {
+         "x": 0.51,
+         "y": 0.128,
+         "w": 0.446,
+         "h": 0.087
+        },
+        "value": 718883,
+        "prefix": "₦",
+        "caption": "Every material, *costed*"
+       },
+       {
+        "at": 4.6,
+        "do": "lift",
+        "box": {
+         "x": 0.044,
+         "y": 0.405,
+         "w": 0.913,
+         "h": 0.109
+        },
+        "label": "Used to the recipe",
+        "caption": "Nothing goes missing"
+       },
+       {
+        "at": 7.0,
+        "do": "point",
+        "box": {
+         "x": 0.041,
+         "y": 0.289,
+         "w": 0.361,
+         "h": 0.045
+        },
+        "label": "Record output",
+        "caption": "Close the run when it's done"
+       }
+      ]
+     }
+    },
+    {
+     "id": "result",
+     "type": "sentence",
+     "duration": 2.5,
+     "theme": "blue",
+     "transition": "push",
+     "props": {
+      "mode": "type",
+      "lines": [
+       {
+        "text": "Costed to the *naira*.",
+        "at": 0.15
+       }
+      ]
+     }
+    },
+    {
+     "id": "close",
+     "type": "cta",
+     "duration": 3,
+     "transition": "mark",
+     "props": {
+      "headline": "See It Work On Your Business",
+      "highlight": [
+       "Your",
+       "Business"
+      ],
+      "cta": "Start free",
+      "url": "taxstreem.com"
+     }
+    }
+   ]
+  }
+ }
+}
