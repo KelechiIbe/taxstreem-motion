@@ -4,6 +4,7 @@
 import { CATALOG, ICON_NAMES, TRANSITIONS } from "./catalog";
 import { LOOK_BY_ID } from "./looks";
 import { BACKDROPS, TEXT_FX } from "./fxnames";
+import { SFX_CUES, SFX_KIT } from "./sfx";
 import type { Format, PaletteSpec, SceneSpec, Theme, VideoSpec } from "./types";
 
 const FORMATS: Format[] = ["9:16", "1:1", "16:9"];
@@ -147,6 +148,24 @@ export function checkSpec(input: unknown, ctx: { imageIds: Set<string>; audioIds
       if (audio[k] && !ctx.audioIds.has(String(audio[k]))) {
         notes.push(`Removed ${k} "${audio[k]}" because no such audio is uploaded.`);
         audio[k] = null;
+      }
+    }
+    // sound design: kit cues or sound-effect assets only
+    if (audio.sfx !== undefined && audio.sfx !== true && audio.sfx !== false) {
+      if (!audio.sfx || typeof audio.sfx !== "object") {
+        notes.push("audio.sfx should be true or {volume?, auto?, events?}; sound design turned on with its defaults.");
+        audio.sfx = {};
+      } else {
+        const sx = { ...audio.sfx };
+        if (sx.events !== undefined) {
+          const ev = Array.isArray(sx.events) ? sx.events : [];
+          sx.events = ev.filter((e: any) => {
+            const ok = e && typeof e.sound === "string" && (e.sound in SFX_KIT || ctx.audioIds.has(e.sound));
+            if (!ok) notes.push(`Removed a sound event "${e?.sound ?? "?"}": use a kit cue (${SFX_CUES.join(", ")}) or a sound-effect asset id.`);
+            return ok;
+          });
+        }
+        audio.sfx = sx;
       }
     }
   }

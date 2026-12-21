@@ -97,12 +97,15 @@ export interface MixInput {
   duck?: boolean;
   /** Sound from video clips used in scenes. */
   clips?: { buffer: AudioBuffer | null; at: number; from: number; duration: number; speed: number; volume: number }[];
+  /** Sound-design cues (sfx.ts), gain already scaled by the video's sound-design volume. */
+  sfx?: { buffer: AudioBuffer | null; at: number; gain: number; dur?: number }[];
 }
 
 /** Renders the voice and music into one stereo track of exactly `duration` seconds. */
 export async function mix(o: MixInput): Promise<AudioBuffer | null> {
   const clips = (o.clips ?? []).filter((c) => c.buffer && c.volume > 0);
-  if (!o.music && !o.voice && !clips.length) return null;
+  const cues = (o.sfx ?? []).filter((c) => c.buffer && c.gain > 0);
+  if (!o.music && !o.voice && !clips.length && !cues.length) return null;
   const len = Math.max(1, Math.ceil(o.duration * RATE));
   const off = new OfflineAudioContext(2, len, RATE);
   const end = o.duration;
@@ -153,7 +156,48 @@ export async function mix(o: MixInput): Promise<AudioBuffer | null> {
     src.connect(g).connect(off.destination);
     src.start(a, Math.max(0, c.from), (b - a) * (c.speed || 1));
   }
+  // sound design: each cue at its moment, a little quieter while someone speaks; typing and counting stop
+  // with their action
+  const spans = o.voice ? voiceSpans(o.voice, o.voiceDelay ?? 0) : [];
+  const speaking = (t: number) => spans.some(([a, b]) => t >= a - 0.1 && t <= b + 0.1);
+  for (const c of cues) {
+    if (c.at >= end) continue;
+    const src = off.createBufferSource();
+    src.buffer = c.buffer;
+    const g = off.createGain();
+    const a = Math.max(0, c.at);
+    // generated sounds come out anywhere from -1 dB to -40 dB at their peak: bring each to the same peak first
+    const level = c.gain * levelFor(c.buffer!) * (speaking(a) ? 0.7 : 1);
+    g.gain.setValueAtTime(level, a);
+    const stop = Math.min(end, c.dur ? a + c.dur : a + c.buffer!.duration);
+    if (c.dur) {
+      g.gain.setValueAtTime(level, Math.max(a, stop - 0.08));
+      g.gain.linearRampToValueAtTime(0, stop);
+    }
+    src.connect(g).connect(off.destination);
+    src.start(a, Math.max(0, -c.at));
+    src.stop(stop + 0.01);
+  }
   return off.startRendering();
+}
+
+const peaks = new WeakMap<AudioBuffer, number>();
+
+/** The gain that brings a sound's peak to -4 dBFS (at most +24 dB, never louder than it is when already hot). */
+function levelFor(buf: AudioBuffer): number {
+  let peak = peaks.get(buf);
+  if (peak === undefined) {
+    peak = 0;
+    for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < d.length; i++) {
+        const v = Math.abs(d[i]);
+        if (v > peak) peak = v;
+      }
+    }
+    peaks.set(buf, peak);
+  }
+  return peak > 1e-4 ? Math.min(16, 0.63 / peak) : 1;
 }
 
 /** Stretches of speech (start, end) in seconds, from a 50ms RMS gate. */

@@ -11,7 +11,8 @@ import { GENERATE_SYSTEM, PLAN_SYSTEM, PLAN_TOOL, REVIEW_SYSTEM, REVIEW_TOOL, SC
 import { AUDIENCE_BY_ID, VIDEO_TYPE_BY_ID, typeGuide, typeMenu, type Brief, type Plan } from "../../src/runtime/videotypes";
 import { composeMusic, makeVoiceover, pickVoice } from "./_lib/audiogen";
 import { knowledgeBlock, loadKnowledge, withKnowledge } from "./_lib/knowledge";
-import { generateImage, importStock, pexelsSearch, storeAsset, youtubeLinks, youtubeRef, type StoredAsset } from "./_lib/media";
+import { generateImage, generateVideo, importStock, pexelsSearch, storeAsset, youtubeLinks, youtubeRef, type StoredAsset } from "./_lib/media";
+import { ensureKit, makeCustomSfx } from "./_lib/sfxgen";
 import { lottieForRequest } from "./_lib/lottie";
 import { checkSpec } from "../../src/runtime/validate";
 import { mediaIds } from "../../src/runtime/audioplan";
@@ -159,7 +160,7 @@ export default async (req: Request) => {
         bp ? blueprintGuide(bp) : `The team hasn't picked a video template. Templates:\n${blueprintMenu()}`,
         `Pexels stock is ${pexelsOn ? "on: stock: requests in a spec are fetched automatically" : "off: don't use stock: requests; ask for envato: files in the script instead"}.`,
         ...(waiting.length && !isScript ? [`Envato files the script asks for that haven't been added yet (build those scenes without them): ${waiting.join("; ")}.`] : []),
-        `Assets you can use:\n${describeAssets(assets.filter((a) => !isScreen(a.meta))) || "(none uploaded yet)"}`,
+        `Assets you can use:\n${describeAssets(assets.filter((a) => !isScreen(a.meta) && a.meta?.library !== "sfx")) || "(none uploaded yet)"}`,
         ...(screenFind.text ? [screenFind.text] : []),
         isScript
           ? script
@@ -253,6 +254,14 @@ export default async (req: Request) => {
           }
           if (sound.music && !spec.audio.music) spec.audio = { ...spec.audio, music: sound.music, musicVolume: spec.audio.voice ? 0.3 : 0.85 };
         }
+        // the sound kit's cues are made once for the whole team, the first time a video asks for sound design
+        if (spec.audio?.sfx) {
+          const ek = await getKey(db, "elevenlabs").catch(() => null);
+          if (ek) {
+            await update({ message: "Making the sound kit" });
+            await ensureKit(db, ek).catch((e) => notes.push(`Sound kit: ${(e as Error).message}`));
+          }
+        }
         saved = await saveVersion(db, project, spec, fromScript ? "script" : "ai", fromScript ? "Built from the script" : firstLine(job.input?.text) || "Claude edit");
         if (fromScript || project.stage !== "video") await db.from("motion_projects").update({ stage: "video" }).eq("id", project.id);
       }
@@ -282,7 +291,7 @@ export default async (req: Request) => {
         { type: "image", source: { type: "base64", media_type: "image/jpeg", data: sheet.toString("base64") } },
         {
           type: "text",
-          text: `Spec:\n${JSON.stringify(project.spec)}\n\nRenderer warnings:\n${(r.warnings ?? []).map((w: string) => `- ${w}`).join("\n") || "(none)"}\n\nAssets:\n${describeAssets(assets.filter((a) => !isScreen(a.meta) || inSpecIds(project).has(a.id)))}${project.script?.approvedAt ? `\n\nApproved script:\n${JSON.stringify(project.script)}` : ""}`,
+          text: `Spec:\n${JSON.stringify(project.spec)}\n\nRenderer warnings:\n${(r.warnings ?? []).map((w: string) => `- ${w}`).join("\n") || "(none)"}\n\nAssets:\n${describeAssets(assets.filter((a) => (!isScreen(a.meta) || inSpecIds(project).has(a.id)) && a.meta?.library !== "sfx"))}${project.script?.approvedAt ? `\n\nApproved script:\n${JSON.stringify(project.script)}` : ""}`,
         },
       ];
       const out = await callTool<{ inspected: string[]; issues: any[]; verdict: string; summary: string; spec?: VideoSpec }>({
@@ -617,17 +626,22 @@ async function resolveMedia(db: SupabaseClient, spec: VideoSpec, project: any, t
   const requests: { holder: Record<string, any>; key: string; value: string }[] = [];
   for (const sc of spec?.scenes ?? []) {
     const p = sc?.props ?? {};
-    const scan = (o: Record<string, any>) => MEDIA_KEYS.forEach((k) => typeof o?.[k] === "string" && /^(stock|generate):/i.test(o[k]) && requests.push({ holder: o, key: k, value: o[k] }));
+    const scan = (o: Record<string, any>) => MEDIA_KEYS.forEach((k) => typeof o?.[k] === "string" && /^(stock|generate|genvideo):/i.test(o[k]) && requests.push({ holder: o, key: k, value: o[k] }));
     scan(p);
     if (Array.isArray(p.items)) p.items.forEach((it: any) => it && typeof it === "object" && scan(it));
     // LottieFiles requests: the lottie scene's animation and any overlay
     if (typeof p.lottie === "string" && /^lottie:/i.test(p.lottie)) requests.push({ holder: p, key: "lottie", value: p.lottie });
     if (p.overlay && typeof p.overlay === "object" && typeof p.overlay.lottie === "string" && /^lottie:/i.test(p.overlay.lottie)) requests.push({ holder: p.overlay, key: "lottie", value: p.overlay.lottie });
   }
+  // sound effects the spec describes in words
+  const sx = spec?.audio?.sfx;
+  if (sx && typeof sx === "object" && Array.isArray(sx.events)) for (const e of sx.events) if (e && typeof e.sound === "string" && /^sfx:/i.test(e.sound)) requests.push({ holder: e as any, key: "sound", value: e.sound });
   if (!requests.length) return { problems, notes, ids, added: 0 };
   let stockLeft = 6;
   let genLeft = 3;
   let lottieLeft = 4;
+  let clipLeft = 2;
+  let sfxLeft = 3;
   let pexelsKey: string | null | undefined;
   let elevenKey: string | null | undefined;
   for (const r of requests) {
@@ -638,7 +652,33 @@ async function resolveMedia(db: SupabaseClient, spec: VideoSpec, project: any, t
     }
     let id: string | null = null;
     try {
-      if (/^lottie:/i.test(r.value)) {
+      if (/^sfx:/i.test(r.value)) {
+        if (sfxLeft-- <= 0) throw new Error("only 3 sound effects are made per answer");
+        elevenKey ??= await getKey(db, "elevenlabs").catch(() => null);
+        if (!elevenKey) throw new Error("no ElevenLabs key is set, so sound effects can't be made");
+        const prompt = r.value.replace(/^sfx:/i, "").trim();
+        await say(`Making a sound: ${prompt.slice(0, 40)}`);
+        id = (await makeCustomSfx(db, elevenKey, target, prompt)).id;
+        notes.push(`Sound effect: ${prompt.slice(0, 80)} (ElevenLabs).`);
+      } else if (/^genvideo:/i.test(r.value)) {
+        if (clipLeft-- <= 0) throw new Error("only 2 AI clips are made per answer");
+        elevenKey ??= await getKey(db, "elevenlabs").catch(() => null);
+        if (!elevenKey) throw new Error("no ElevenLabs key is set, so clips can't be generated");
+        const [prompt, motion] = r.value.replace(/^genvideo:/i, "").split("||").map((x) => x.trim());
+        await say("Generating a clip (two to four minutes)");
+        const clip = await generateVideo(elevenKey, { prompt, motion, aspect: project.format, seconds: 6 }, async (m) => void (await say(m)));
+        const asset = await storeAsset(db, {
+          projectId: target,
+          kind: "video",
+          name: `AI clip: ${prompt.slice(0, 60)}`,
+          buf: clip.buf,
+          mime: clip.mime,
+          meta: { source: "elevenlabs", model: clip.model, prompt, motion: motion ?? "", width: clip.width, height: clip.height, duration: clip.seconds, hasAudio: false },
+          preview: clip.poster,
+        });
+        id = asset.id;
+        notes.push(`AI clip (${clip.seconds}s, ${clip.model}): ${prompt.slice(0, 80)}.`);
+      } else if (/^lottie:/i.test(r.value)) {
         if (lottieLeft-- <= 0) throw new Error("only 4 Lottie animations are fetched per answer");
         const query = r.value.replace(/^lottie:/i, "").trim();
         await say(`Finding a Lottie animation: ${query}`);
@@ -766,6 +806,7 @@ function describeAssets(assets: Asset[]): string {
         const avg = shots.length ? shots.reduce((x, y) => x + y, 0) / shots.length : 0;
         return `- "${a.id}" · SAMPLE to learn from (not for use in the video) · ${a.name} · ${Number(m.duration ?? 0).toFixed(1)}s · ${m.width ?? "?"}×${m.height ?? "?"} · ${shots.length || "?"} shots${avg ? `, average ${avg.toFixed(2)}s` : ""}${m.bpm ? ` · music about ${Math.round(m.bpm)} BPM` : ""}${m.colors?.length ? ` · main colours ${m.colors.join(", ")}` : ""}${m.source ? ` · ${m.source}` : ""}`;
       }
+      if (a.kind === "audio" && m.sfx) return `- "${a.id}" · sound effect (use in audio.sfx events) · ${a.name}${scope}`;
       if (a.kind === "audio") {
         const beat = m.bpm ? ` · ${Math.round(m.bpm)} BPM (beat every ${(60 / m.bpm).toFixed(3)}s; first beats ${(m.beats ?? []).slice(0, 6).map((x: number) => x.toFixed(2)).join(", ")})` : "";
         return `- "${a.id}" · music · ${a.name} · ${Number(m.duration ?? 0).toFixed(1)}s${beat}${scope}`;
