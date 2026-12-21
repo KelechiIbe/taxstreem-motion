@@ -379,7 +379,15 @@ export function drawOverlay(c: SceneCtx, o: any, layer: "behind" | "front") {
   const y = num(o.y, 0.5) * s.H - h / 2;
   const at = num(o.at, 0);
   if (t < at) return;
-  c.lottie(c.ctx, id, (t - at) * num(o.speed, 1), { x, y, w, h }, { loop: o.loop === true, recolor: str(o.recolor, "brand"), hold: o.hold !== false });
+  const speed = num(o.speed, 1);
+  const loop = o.loop === true;
+  // hold: false (confetti, bursts) fades the last frame away instead of leaving stray pieces on screen
+  const gone = !loop && o.hold === false && info ? clamp(((t - at) * speed - info.duration) / 0.45) : 0;
+  if (gone >= 1) return;
+  c.ctx.save();
+  c.ctx.globalAlpha *= 1 - gone;
+  c.lottie(c.ctx, id, (t - at) * speed, { x, y, w, h }, { loop, recolor: str(o.recolor, "brand"), hold: true });
+  c.ctx.restore();
 }
 
 export function stageOf(c: SceneCtx): Stage {
