@@ -3,7 +3,20 @@
 
 export type Format = "9:16" | "1:1" | "16:9";
 export type Theme = "light" | "dark" | "blue";
-export type TransitionKind = "cut" | "fade" | "push" | "slide-up" | "wipe" | "zoom" | "star" | "mark" | "stack" | "blob" | "whip" | "through";
+export type TransitionKind = "cut" | "fade" | "push" | "slide-up" | "wipe" | "zoom" | "star" | "mark" | "stack" | "blob" | "whip" | "through" | "ink" | "dissolve";
+
+/**
+ * The illustration bible of an illustrated story: one art style and the look of each recurring character, written
+ * once and added to every AI picture and clip the video asks for, so the whole story looks drawn by one hand.
+ */
+export interface StoryBible {
+  /** The art style in one or two sentences: medium, line, palette, light, texture, framing. */
+  style: string;
+  /** Recurring characters: a name the prompts use and how they look (age, build, hair, clothes, a signature detail). */
+  characters?: { name: string; look: string }[];
+  /** Recurring places, the same way: a name and what it looks like. */
+  places?: { name: string; look: string }[];
+}
 
 export interface SceneSpec {
   id: string;
@@ -60,6 +73,8 @@ export interface VideoSpec {
   brandBug?: boolean;
   /** Snap scene boundaries to the nearest music beat. */
   snapToBeats?: boolean;
+  /** Illustrated stories: the art style and characters added to every generate: and genvideo: request. */
+  story?: StoryBible;
 }
 
 export interface Word {
@@ -138,6 +153,8 @@ export interface Script {
   /** Direction for the voiceover read, if any. */
   voiceDirection?: string;
   scenes: ScriptScene[];
+  /** Illustrated stories: the art style and recurring characters, kept from the plan to the build. */
+  story?: StoryBible;
   notes?: string;
   /** Set when the team approves it for building. */
   approvedAt?: string;

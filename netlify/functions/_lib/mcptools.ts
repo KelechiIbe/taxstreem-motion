@@ -90,6 +90,7 @@ function planText(p: Plan): string {
     ...(p.beats ?? []).map((b, i) => `  ${i + 1}. ${b.label} (${b.seconds}s): says ${b.says} | shows ${b.shows}${b.screens?.length ? ` | screens ${b.screens.join(", ")}` : ""}`),
     `Claims: ${(p.claims ?? []).map((c) => `${c.claim} [${c.status}]`).join("; ") || "none"}`,
     `Voice: ${p.voice?.use ? `${p.voice.name ? `${p.voice.name}. ` : ""}${p.voice.direction || "yes"}` : "none"}. Music: ${p.music?.source ?? "none"}${p.music?.brief ? `, ${p.music.brief}` : ""}${p.music?.bpm ? `, ${p.music.bpm} BPM` : ""}.`,
+    p.story?.style ? `Illustration style: ${p.story.style}${p.story.characters?.length ? ` Characters: ${p.story.characters.map((c) => `${c.name} (${c.look})`).join("; ")}.` : ""}` : "",
     `Media: ${(p.media ?? []).map((m) => `${m.kind} from ${m.source}: ${m.brief}${m.query ? ` (search "${m.query}")` : ""}`).join("; ") || "none beyond the screens"}`,
     p.checks?.length ? `Checks: ${p.checks.map((c) => `${c.ok ? "ok" : "CHECK"} ${c.check}${c.note ? ` (${c.note})` : ""}`).join("; ")}` : "",
     p.needs?.length ? `Needs: ${p.needs.join("; ")}` : "",

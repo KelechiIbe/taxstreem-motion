@@ -5,6 +5,7 @@ import { CATALOG, ICON_NAMES, TRANSITIONS } from "./catalog";
 import { LOOK_BY_ID } from "./looks";
 import { BACKDROPS, TEXT_FX } from "./fxnames";
 import { SFX_CUES, SFX_KIT } from "./sfx";
+import { STORY_AIR, STORY_BEATS, STORY_CAMERAS, cleanBible } from "./storybible";
 import type { Format, PaletteSpec, SceneSpec, Theme, VideoSpec } from "./types";
 
 const FORMATS: Format[] = ["9:16", "1:1", "16:9"];
@@ -128,6 +129,35 @@ export function checkSpec(input: unknown, ctx: { imageIds: Set<string>; audioIds
         else if (side.media) checkMedia(id, side.media, `props.${k}.media`, false);
       }
     }
+    if (type === "story") {
+      checkMedia(id, props.media ?? props.image ?? props.video, "props.media (the illustration)");
+      if (typeof props.camera === "string" && !(STORY_CAMERAS as readonly string[]).includes(props.camera)) {
+        notes.push(`Scene "${id}": story camera "${props.camera}" isn't one of ${STORY_CAMERAS.join(", ")}; using the beat's camera.`);
+        delete props.camera;
+      } else if (props.camera !== undefined && typeof props.camera !== "string" && !(props.camera && typeof props.camera === "object" && props.camera.from && props.camera.to)) {
+        notes.push(`Scene "${id}": story camera must be a preset or {from, to}; using the beat's camera.`);
+        delete props.camera;
+      }
+      for (const k of ["air", "atmosphere"]) {
+        if (props[k] !== undefined && !(STORY_AIR as readonly string[]).includes(String(props[k]))) {
+          notes.push(`Scene "${id}": air "${props[k]}" isn't one of ${STORY_AIR.join(", ")}; removed.`);
+          delete props[k];
+        }
+      }
+      if (props.beat !== undefined && !(STORY_BEATS as readonly string[]).includes(String(props.beat))) {
+        notes.push(`Scene "${id}": beat "${props.beat}" isn't one of ${STORY_BEATS.join(", ")}; removed.`);
+        delete props.beat;
+      }
+      if (props.frame !== undefined && !["full", "letterbox", "panel"].includes(String(props.frame))) {
+        notes.push(`Scene "${id}": story frame "${props.frame}" isn't full, letterbox or panel; using full.`);
+        delete props.frame;
+      }
+      if (Array.isArray(props.layers)) {
+        props.layers = props.layers.filter((l: any) => l && typeof l === "object" && (l.media || l.image)).slice(0, 3);
+        props.layers.forEach((l: any, k: number) => checkMedia(id, l.media ?? l.image, `layers[${k}].media`));
+      } else delete props.layers;
+      if (String(props.line ?? "").split(/\s+/).filter(Boolean).length > 16) errors.push(`Scene "${id}" (story): the line is too long for the screen; keep it to about 12 words and let the narration carry the rest.`);
+    }
     if (type === "media" || type === "split") checkMedia(id, props.media ?? props.video ?? props.image, "props.media");
     if (type === "kinetic" && props.media) checkMedia(id, props.media, "props.media");
     if ((type === "sentence") && props.media) checkMedia(id, props.media, "props.media");
@@ -220,6 +250,7 @@ export function checkSpec(input: unknown, ctx: { imageIds: Set<string>; audioIds
     ...(audio ? { audio } : {}),
     ...(raw.captions ? { captions: { enabled: !!raw.captions.enabled, style: raw.captions.style === "bold" ? "bold" : "box" } } : {}),
     ...(raw.brandBug ? { brandBug: true } : {}),
+    ...(cleanBible(raw.story) ? { story: cleanBible(raw.story) } : {}),
     // a talking presenter's takes are cut from the voice at fixed times, so their cuts can't move to the beat
     ...(raw.snapToBeats && !scenes.some((sc) => sc.type === "talk") ? { snapToBeats: true } : {}),
   };

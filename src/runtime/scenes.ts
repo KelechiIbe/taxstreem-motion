@@ -13,6 +13,7 @@ import { obituary, versus } from "./campaign";
 import { lottieScene, marquee, network, orbit } from "./motionkit";
 import { talk } from "./ugc";
 import { prop } from "./props";
+import { story } from "./story";
 
 export interface MediaFrame {
   source: CanvasImageSource & { width: number; height: number };
@@ -1367,7 +1368,7 @@ const logoSting: Template = (c) => {
 // ---------------------------------------------------------------- media templates
 
 /** A palette for text laid over photos and video: light text on a dark scrim, or dark on light. */
-function overlayPalette(c: SceneCtx, overlay: string): Palette {
+export function overlayPalette(c: SceneCtx, overlay: string): Palette {
   if (overlay === "light") return D.palette("light");
   const dark = D.palette("dark");
   return { ...dark, fg: "#FFFFFF", muted: "rgba(255,255,255,0.86)" };
@@ -3716,6 +3717,7 @@ function drawDevice(c: SceneCtx, kind: "phone" | "laptop" | "browser", box: { x:
 
 export const TEMPLATES: Record<string, Template> = {
   flow,
+  story,
   prop,
   obituary,
   versus,

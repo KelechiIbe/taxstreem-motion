@@ -21,6 +21,8 @@ export const SFX_KIT: Record<string, KitCue> = {
   shimmer: { prompt: "An airy, delicate sparkle shimmer for a logo reveal, soft and premium, short", seconds: 1.5 },
   thud: { prompt: "A rubber stamp pressed firmly onto paper on a wooden desk, one clear solid thump, close and dry", seconds: 0.6 },
   rise: { prompt: "A short, soft swelling riser into a reveal, smooth and understated, no drums", seconds: 1.2 },
+  swell: { prompt: "A deep, warm cinematic swell that blooms slowly and fades, for the turning point of a story, soft strings and air, no drums", seconds: 2.5 },
+  brush: { prompt: "A soft ink brush stroke sweeping across rough paper, gentle and close, a single stroke", seconds: 0.9 },
 };
 
 export const SFX_CUES = Object.keys(SFX_KIT);
@@ -73,6 +75,8 @@ export function sfxPlan(spec: VideoSpec, timings: SceneTiming[], defaultTransiti
         if (MOVING.has(kind)) add(s0 - 0.12, "whoosh", kind === "whip" ? 0.7 : 0.5);
         else if (kind === "star" || kind === "mark") add(s0 - 0.05, "shimmer", 0.5);
         else if (kind === "fade") add(s0, "swish", 0.18);
+        else if (kind === "ink") add(s0 - 0.05, "brush", 0.4);
+        else if (kind === "dissolve") add(s0, "swish", 0.12);
       }
       // what happens inside it
       if (sc.type === "flow") {
@@ -105,6 +109,7 @@ export function sfxPlan(spec: VideoSpec, timings: SceneTiming[], defaultTransiti
         }
       }
       if (sc.type === "stat") add(s0 + 0.45, "tick", 0.24, 1.2);
+      if (sc.type === "story" && p.beat === "turn") add(s0 + 0.1, "swell", 0.4);
       if (sc.type === "logo") add(s0 + 0.15, "shimmer", 0.55);
       if (sc.type === "lottie") add(s0 + num(p.at, 0.15), "pop", 0.4);
       if (sc.type === "network" || sc.type === "orbit") add(s0 + 0.3, "rise", 0.2);

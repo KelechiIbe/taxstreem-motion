@@ -1,7 +1,7 @@
 // What the team can ask the studio to make: kinds of video, who they're for and which product they show. Each kind
 // sets sensible defaults (length, formats, template, voice, music) that Claude's plan starts from and may change
 // with a reason. The audiences' pains, proof and objections live in the knowledge base (internal), not here.
-import type { Format } from "./types";
+import type { Format, StoryBible } from "./types";
 
 export type VideoTypeId =
   | "product-demo"
@@ -14,7 +14,8 @@ export type VideoTypeId =
   | "deadline"
   | "brand"
   | "developer"
-  | "ugc";
+  | "ugc"
+  | "story";
 
 export interface VideoType {
   id: VideoTypeId;
@@ -171,6 +172,18 @@ export const VIDEO_TYPES: VideoType[] = [
     structure: "Hook to camera (talk, full, with a boxed hook line) · the problem in the presenter's words (talk) · the product doing it on phone screens while the voice carries on (flow), or the presenter beside the screen (talk, split or pip) · back to the presenter with the result in one line (talk) · call to action said to camera, then the cta card.",
     rules: "Pick one presenter from the cast; the voiceover is in their voice and every talk scene uses them. AI-made presenters speak for TaxStreem or act out an obviously staged scene, never as a customer (no first-person results, savings or praise). A real person speaks only as who they are. Short spoken lines, captions on in the bold style, a talk scene at most 9s before cutting away. Every talk scene keeps its AI-generated tag.",
   },
+  {
+    id: "story",
+    label: "Illustrated story",
+    blurb: "A short animated story about a Nigerian business owner: written, directed and illustrated from a simple brief.",
+    seconds: [45, 75],
+    format: "9:16",
+    blueprint: { "9:16": "illustrated-story", "16:9": "illustrated-story", "1:1": "illustrated-story" },
+    voice: "yes",
+    music: "Cinematic and warm, Afro-soul leaning, 80-95 BPM, thinning at the low point and lifting at the turn",
+    structure: "Ordinary world (meet the hero by name, one human detail) · the sting (the problem in human terms) · the low point · the turn (the hero meets the guide) · the guide at work on real screens · transformation (the opening place, changed) · a last line that calls back the opening · call to action.",
+    rules: "A real story arc with one hero the viewer cares about; TaxStreem is the guide, never the hero. Every illustration comes from the plan's illustration bible (one art style, the same characters), with no readable text, logos or real people; the product beat is real library screens. Narration-led, Nigerian English, warm and specific. No invented results, customers, savings or penalties: the story is clearly a story, and the hero never quotes figures as fact.",
+  },
 ];
 
 export const VIDEO_TYPE_BY_ID = new Map(VIDEO_TYPES.map((t) => [t.id, t] as const));
@@ -285,6 +298,8 @@ export interface Plan {
   needs?: string[];
   /** UGC: the cast member who presents (their voice is the voiceover). */
   presenter?: string;
+  /** Illustrated stories: the art style and recurring characters every illustration is drawn from. */
+  story?: StoryBible;
   /** Set by the studio. */
   revision?: number;
   approvedAt?: string;

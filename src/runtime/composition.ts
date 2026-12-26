@@ -36,7 +36,7 @@ export interface Env {
   beats?: number[];
 }
 
-const TDUR: Record<TransitionKind, number> = { cut: 0, fade: 0.5, push: 0.7, "slide-up": 0.75, wipe: 0.9, zoom: 0.6, star: 0.85, mark: 0.85, stack: 0.85, blob: 0.9, whip: 0.42, through: 0.6 };
+const TDUR: Record<TransitionKind, number> = { cut: 0, fade: 0.5, push: 0.7, "slide-up": 0.75, wipe: 0.9, zoom: 0.6, star: 0.85, mark: 0.85, stack: 0.85, blob: 0.9, whip: 0.42, through: 0.6, ink: 1.0, dissolve: 1.1 };
 
 interface Phrase {
   start: number;
@@ -412,6 +412,68 @@ export class Composition {
         ctx.translate(W / 2, H / 2);
         ctx.scale(sb, sb);
         if (k < 0.8) ctx.filter = `blur(${((1 - k) * 10 * u).toFixed(1)}px)`;
+        ctx.drawImage(B, -W / 2, -H / 2);
+        ctx.restore();
+        break;
+      }
+      case "ink": {
+        // the next scene bleeds in like ink on paper: a few organic blots grow, wobble and join (illustrated stories)
+        ctx.drawImage(A, 0, 0);
+        const k = ease.inOutCubic(p);
+        if (k <= 0.001) break;
+        const tmp = D.scratch(W, H, 22).getContext("2d")!;
+        tmp.setTransform(1, 0, 0, 1, 0, 0);
+        tmp.globalCompositeOperation = "source-over";
+        tmp.clearRect(0, 0, W, H);
+        tmp.fillStyle = "#000";
+        const diag = Math.hypot(W, H);
+        // fixed blot positions so every frame of the transition agrees; the first blot starts near the centre
+        const blots = [
+          [0.5, 0.52, 1, 0],
+          [0.18, 0.24, 0.7, 0.12],
+          [0.84, 0.3, 0.75, 0.08],
+          [0.26, 0.82, 0.7, 0.16],
+          [0.8, 0.86, 0.72, 0.1],
+        ];
+        for (const [bx, by, size, delay] of blots) {
+          const q = ease.inOutCubic(clamp((p - delay) / (1 - delay)));
+          if (q <= 0) continue;
+          const r = diag * 0.62 * size * q;
+          tmp.beginPath();
+          for (let j = 0; j <= 40; j++) {
+            const a = (j / 40) * Math.PI * 2;
+            const wob = 1 + 0.09 * Math.sin(a * 5 + bx * 11 + p * 4) + 0.05 * Math.sin(a * 11 + by * 7 - p * 6);
+            const x = W * bx + Math.cos(a) * r * wob;
+            const y = H * by + Math.sin(a) * r * wob;
+            if (j === 0) tmp.moveTo(x, y);
+            else tmp.lineTo(x, y);
+          }
+          tmp.closePath();
+          tmp.fill();
+        }
+        tmp.globalCompositeOperation = "source-in";
+        tmp.drawImage(B, 0, 0);
+        tmp.globalCompositeOperation = "source-over";
+        // a faint dark rim where the ink is still wet
+        ctx.save();
+        ctx.shadowColor = `rgba(0,0,0,${0.35 * (1 - k)})`;
+        ctx.shadowBlur = 24 * u;
+        ctx.drawImage(tmp.canvas, 0, 0);
+        ctx.restore();
+        break;
+      }
+      case "dissolve": {
+        // a slow cross-dissolve for time passing: the old shot keeps drifting in as the new one settles
+        const k = ease.smooth(p);
+        ctx.save();
+        ctx.translate(W / 2, H / 2);
+        ctx.scale(1 + 0.04 * k, 1 + 0.04 * k);
+        ctx.drawImage(A, -W / 2, -H / 2);
+        ctx.restore();
+        ctx.save();
+        ctx.globalAlpha = k;
+        ctx.translate(W / 2, H / 2);
+        ctx.scale(1.03 - 0.03 * k, 1.03 - 0.03 * k);
         ctx.drawImage(B, -W / 2, -H / 2);
         ctx.restore();
         break;

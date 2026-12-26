@@ -72,6 +72,7 @@ export function PlanView(p: {
         <div><dt>Format</dt><dd>{plan.format}{plan.alsoFormats?.length ? `, also ${plan.alsoFormats.join(", ")}` : ""} · {Math.round(plan.seconds)}s</dd></div>
         <div><dt>Template</dt><dd>{bp?.name ?? plan.blueprint} · {getLook(plan.look).name}</dd></div>
         <div><dt>Voice</dt><dd>{plan.voice?.use ? plan.voice.direction || "Yes" : "No voiceover"}</dd></div>
+        {plan.story?.style && <div><dt>Illustration</dt><dd>{plan.story.style}{plan.story.characters?.length ? ` · ${plan.story.characters.map((c) => c.name).join(", ")}` : ""}</dd></div>}
         <div><dt>Music</dt><dd>{plan.music?.source === "none" ? "No music" : `${plan.music?.brief ?? ""}${plan.music?.bpm ? ` · ${plan.music.bpm} BPM` : ""} · ${plan.music?.source}`}</dd></div>
       </dl>
       {plan.why && <p className="muted small">{plan.why}</p>}

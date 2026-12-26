@@ -1,0 +1,473 @@
+{
+ "version": 1,
+ "title": "Illustrated Story sample",
+ "format": "9:16",
+ "look": "editorial",
+ "theme": "dark",
+ "story": {
+  "style": "Warm flat editorial illustration: clean geometric shapes, soft gradients, deep indigo nights and warm lamp-gold light, ochre and teal accents with one TaxStreem-blue glow, no outlines, gentle film grain.",
+  "characters": [
+   {
+    "name": "Bisi",
+    "look": "a Black Nigerian woman in her late thirties, warm brown skin, an ochre gele tied high, a teal boubou, calm eyes"
+   }
+  ],
+  "places": [
+   {
+    "name": "the shop",
+    "look": "a small Yaba provisions shop with a striped ochre and red awning, a wooden counter and a wide front window, between two shuttered shops on a quiet street"
+   }
+  ]
+ },
+ "audio": {
+  "sfx": {}
+ },
+ "scenes": [
+  {
+   "id": "open",
+   "type": "story",
+   "duration": 7,
+   "props": {
+    "media": "s-night",
+    "beat": "open",
+    "camera": "reveal",
+    "focus": {
+     "x": 0.5,
+     "y": 0.6
+    },
+    "air": "dust",
+    "light": {
+     "x": 0.5,
+     "y": 0.58,
+     "r": 0.32
+    },
+    "chapter": "Yaba, 11:48 pm",
+    "line": "Bisi built her shop *from nothing*."
+   },
+   "note": "Ordinary world: meet the hero and what she loves."
+  },
+  {
+   "id": "sting",
+   "type": "story",
+   "duration": 7,
+   "transition": "dissolve",
+   "props": {
+    "media": "s-desk",
+    "beat": "sting",
+    "camera": "push",
+    "focus": {
+     "x": 0.52,
+     "y": 0.66
+    },
+    "air": "dust",
+    "light": {
+     "x": 0.675,
+     "y": 0.24,
+     "r": 0.4
+    },
+    "line": "But every month, the *receipts* won."
+   },
+   "note": "The sting: the problem in human terms."
+  },
+  {
+   "id": "low",
+   "type": "story",
+   "duration": 4.5,
+   "transition": "cut",
+   "props": {
+    "media": "s-low",
+    "camera": "hold",
+    "focus": {
+     "x": 0.5,
+     "y": 0.48
+    },
+    "frame": "letterbox",
+    "light": {
+     "x": 0.5,
+     "y": 0.22,
+     "r": 0.3
+    },
+    "line": "Again."
+   },
+   "note": "The low point: the quietest beat."
+  },
+  {
+   "id": "turn",
+   "type": "story",
+   "duration": 4,
+   "transition": "dissolve",
+   "props": {
+    "media": "s-phone",
+    "beat": "turn",
+    "camera": "pull",
+    "focus": {
+     "x": 0.5,
+     "y": 0.48
+    },
+    "air": "haze",
+    "light": {
+     "x": 0.5,
+     "y": 0.46,
+     "r": 0.45,
+     "tone": "accent"
+    },
+    "line": "Then a friend sent her *a better way*."
+   },
+   "note": "The turn: she meets the guide."
+  },
+  {
+   "id": "guide",
+   "type": "flow",
+   "duration": 9.5,
+   "transition": "ink",
+   "props": {
+    "screens": [
+     {
+      "image": "dash",
+      "url": "app.taxstreem.com/dashboard"
+     }
+    ],
+    "steps": [
+     {
+      "at": 1.4,
+      "do": "count",
+      "box": {
+       "x": 0.598,
+       "y": 0.192,
+       "w": 0.18,
+       "h": 0.225
+      },
+      "value": 100379.38,
+      "prefix": "₦",
+      "decimals": 2,
+      "caption": "Your VAT, worked out *live*"
+     },
+     {
+      "at": 3.5,
+      "do": "point",
+      "box": {
+       "x": 0.673,
+       "y": 0.446,
+       "w": 0.299,
+       "h": 0.486
+      },
+      "label": "Next: 21 Aug",
+      "caption": "Every deadline in view"
+     },
+     {
+      "at": 5.7,
+      "do": "click",
+      "box": {
+       "x": 0.762,
+       "y": 0.121,
+       "w": 0.099,
+       "h": 0.041
+      },
+      "caption": "Your report in *one click*"
+     },
+     {
+      "at": 6.15,
+      "do": "toast",
+      "text": "Report exported"
+     }
+    ],
+    "kicker": "Dashboard"
+   }
+  },
+  {
+   "id": "after",
+   "type": "story",
+   "duration": 6,
+   "transition": "ink",
+   "props": {
+    "media": "s-day",
+    "beat": "after",
+    "camera": "drift",
+    "focus": {
+     "x": 0.5,
+     "y": 0.62
+    },
+    "air": "dust",
+    "line": "Now her evenings are *hers* again."
+   },
+   "note": "Transformation: the opening place, changed."
+  },
+  {
+   "id": "last",
+   "type": "sentence",
+   "duration": 4,
+   "theme": "dark",
+   "transition": "dissolve",
+   "props": {
+    "mode": "type",
+    "lines": [
+     "Her books keep *themselves*."
+    ]
+   },
+   "note": "The last line."
+  },
+  {
+   "id": "close",
+   "type": "cta",
+   "duration": 3,
+   "transition": "mark",
+   "props": {
+    "headline": "Manual Has Expired",
+    "highlight": [
+     "Expired"
+    ],
+    "cta": "Start free",
+    "url": "taxstreem.com"
+   }
+  }
+ ],
+ "assets": {
+  "s-night": "/templates/img/story-street-night.jpg",
+  "s-desk": "/templates/img/story-desk.jpg",
+  "s-low": "/templates/img/story-low.jpg",
+  "s-phone": "/templates/img/story-phone.jpg",
+  "s-day": "/templates/img/story-street-day.jpg",
+  "dash": "/templates/dashboard.png"
+ },
+ "library": {
+  "assets": {
+   "business/iphone/business-vat": "business/iphone/business-vat"
+  },
+  "spec": {
+   "version": 1,
+   "title": "Illustrated Story sample",
+   "format": "9:16",
+   "look": "editorial",
+   "theme": "dark",
+   "story": {
+    "style": "Warm flat editorial illustration: clean geometric shapes, soft gradients, deep indigo nights and warm lamp-gold light, ochre and teal accents with one TaxStreem-blue glow, no outlines, gentle film grain.",
+    "characters": [
+     {
+      "name": "Bisi",
+      "look": "a Black Nigerian woman in her late thirties, warm brown skin, an ochre gele tied high, a teal boubou, calm eyes"
+     }
+    ],
+    "places": [
+     {
+      "name": "the shop",
+      "look": "a small Yaba provisions shop with a striped ochre and red awning, a wooden counter and a wide front window, between two shuttered shops on a quiet street"
+     }
+    ]
+   },
+   "audio": {
+    "sfx": {}
+   },
+   "scenes": [
+    {
+     "id": "open",
+     "type": "story",
+     "duration": 7,
+     "props": {
+      "media": "s-night",
+      "beat": "open",
+      "camera": "reveal",
+      "focus": {
+       "x": 0.5,
+       "y": 0.6
+      },
+      "air": "dust",
+      "light": {
+       "x": 0.5,
+       "y": 0.58,
+       "r": 0.32
+      },
+      "chapter": "Yaba, 11:48 pm",
+      "line": "Bisi built her shop *from nothing*."
+     },
+     "note": "Ordinary world: meet the hero and what she loves."
+    },
+    {
+     "id": "sting",
+     "type": "story",
+     "duration": 7,
+     "transition": "dissolve",
+     "props": {
+      "media": "s-desk",
+      "beat": "sting",
+      "camera": "push",
+      "focus": {
+       "x": 0.52,
+       "y": 0.66
+      },
+      "air": "dust",
+      "light": {
+       "x": 0.675,
+       "y": 0.24,
+       "r": 0.4
+      },
+      "line": "But every month, the *receipts* won."
+     },
+     "note": "The sting: the problem in human terms."
+    },
+    {
+     "id": "low",
+     "type": "story",
+     "duration": 4.5,
+     "transition": "cut",
+     "props": {
+      "media": "s-low",
+      "camera": "hold",
+      "focus": {
+       "x": 0.5,
+       "y": 0.48
+      },
+      "frame": "letterbox",
+      "light": {
+       "x": 0.5,
+       "y": 0.22,
+       "r": 0.3
+      },
+      "line": "Again."
+     },
+     "note": "The low point: the quietest beat."
+    },
+    {
+     "id": "turn",
+     "type": "story",
+     "duration": 4,
+     "transition": "dissolve",
+     "props": {
+      "media": "s-phone",
+      "beat": "turn",
+      "camera": "pull",
+      "focus": {
+       "x": 0.5,
+       "y": 0.48
+      },
+      "air": "haze",
+      "light": {
+       "x": 0.5,
+       "y": 0.46,
+       "r": 0.45,
+       "tone": "accent"
+      },
+      "line": "Then a friend sent her *a better way*."
+     },
+     "note": "The turn: she meets the guide."
+    },
+    {
+     "id": "guide",
+     "type": "flow",
+     "duration": 9.5,
+     "transition": "ink",
+     "props": {
+      "screens": [
+       "business/iphone/business-vat"
+      ],
+      "steps": [
+       {
+        "at": 0.5,
+        "do": "assemble",
+        "caption": "Worked out *from your books*",
+        "parts": [
+         {
+          "x": 0.0462,
+          "y": 0,
+          "w": 0.9077,
+          "h": 0.1256
+         },
+         {
+          "x": 0.0462,
+          "y": 0.1422,
+          "w": 0.9077,
+          "h": 0.4988
+         },
+         {
+          "x": 0.0462,
+          "y": 0.66,
+          "w": 0.9077,
+          "h": 0.3081
+         }
+        ]
+       },
+       {
+        "at": 2.6,
+        "do": "count",
+        "target": "NOVEMBER RETURN",
+        "value": 541281,
+        "decimals": 2,
+        "prefix": "₦",
+        "box": {
+         "x": 0.0462,
+         "y": 0.1422,
+         "w": 0.9077,
+         "h": 0.4988
+        }
+       },
+       {
+        "at": 4.8,
+        "do": "click",
+        "target": "File November",
+        "caption": "You approve. *We file.*",
+        "box": {
+         "x": 0.0949,
+         "y": 0.5036,
+         "w": 0.8103,
+         "h": 0.0616
+        }
+       },
+       {
+        "at": 5.15,
+        "do": "toast",
+        "text": "Sent for filing",
+        "sub": "November VAT · Rev360"
+       }
+      ],
+      "kicker": "VAT"
+     }
+    },
+    {
+     "id": "after",
+     "type": "story",
+     "duration": 6,
+     "transition": "ink",
+     "props": {
+      "media": "s-day",
+      "beat": "after",
+      "camera": "drift",
+      "focus": {
+       "x": 0.5,
+       "y": 0.62
+      },
+      "air": "dust",
+      "line": "Now her evenings are *hers* again."
+     },
+     "note": "Transformation: the opening place, changed."
+    },
+    {
+     "id": "last",
+     "type": "sentence",
+     "duration": 4,
+     "theme": "dark",
+     "transition": "dissolve",
+     "props": {
+      "mode": "type",
+      "lines": [
+       "Her books keep *themselves*."
+      ]
+     },
+     "note": "The last line."
+    },
+    {
+     "id": "close",
+     "type": "cta",
+     "duration": 3,
+     "transition": "mark",
+     "props": {
+      "headline": "Manual Has Expired",
+      "highlight": [
+       "Expired"
+      ],
+      "cta": "Start free",
+      "url": "taxstreem.com"
+     }
+    }
+   ]
+  }
+ }
+}

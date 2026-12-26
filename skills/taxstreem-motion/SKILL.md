@@ -14,6 +14,10 @@ Use this when working in the taxstreem-motion repo to make or check a video with
 4. Look at the sheet. Check story, overlaps and cut-offs, phone-size legibility, brand and facts. Fix the spec and re-render until it's right. Never call a video finished without looking at rendered frames.
 5. Render the MP4: `node scripts/render.mjs spec.json --format 9:16 --asset ... --out video.mp4 [--audio mix.wav] [--words words.json]`.
 
+## Illustrated stories
+
+For a story video (kind `story`, template `illustrated-story`): write a real arc (ordinary world, the sting, the low point, the turn, the guide at work on real library screens, transformation, a last line that calls back the opening), with one named Nigerian hero and TaxStreem as the guide, never the hero. Put an illustration bible in the spec's `story` (`style`, `characters`, `places`); every `generate:` request names characters and places by those names and describes only the shot, and the studio adds the style, the casting rule and no readable text (`src/runtime/storybible.ts`). Film each picture with the `story` scene: a camera chosen for the feeling (reveal, push, pull, pan, rise, fall, drift, hold), `air`, `light`, `letterbox` for the low point, sparse storybook lines; `ink` into and out of the product, `dissolve` when time passes. Every person shown is Black and Nigerian, Nigerian English with no Pidgin, and claims only from the Live claims list. Render a contact sheet in all three formats and `--frozen` before calling it done; the sample at `public/templates/illustrated-story.json` renders with its pictures in `public/templates/img/story-*.jpg`.
+
 ## Voices
 
 Voiceovers and presenters speak with ElevenLabs voices in the studio's account. The team's Nigerian voices to choose from: Chinedu (the default narrator), Fisayo, Ajusam, Uyi, Taiwo, Ministar, Akins, Gemnda, Olabisi and Ifeoma Odumodu, plus Counta Stella. Ada presents in Ajusam and Kola in Ministar by default. A Voice Library voice that isn't in the account yet is added with the connector's `add_voice` (or on first use when given by voice id).
