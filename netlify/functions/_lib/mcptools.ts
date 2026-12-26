@@ -23,6 +23,8 @@ How to make a video for the team:
 
 The screen library: find_screens and get_screen read it. When the person asks to add or change a screen, use add_screen or update_screen (the picture comes from an https link, or from get_screen_upload_link). Give each screen a clear caption and tags, and its parts (buttons, headings, fields, panels) with boxes in fractions of the picture, because videos aim the camera and press buttons by those boxes. Updating a screen changes how every video that shows it looks the next time it renders, so check get_screen first and tell the person which videos use it. There is no tool to remove a screen.
 
+The cast: list_cast shows the presenters for UGC videos. To add one, upload the portrait (and any character sheet) with get_cast_upload_link, then add_presenter; update_presenter changes one or takes them out of the cast. Ask whether a new presenter is AI-made or a real person, and which voice they speak in, when the person hasn't said; a real person needs their consent recorded. Before taking anyone out, name the videos list_cast shows for them and get a clear yes.
+
 Rules: TaxStreem claims come from the studio's knowledge base; don't add claims, figures or customer names the plan doesn't have. Never license or download from Envato without the person's go-ahead for that video. Deleting videos and changing Settings stay in the studio.`;
 
 const KINDS = VIDEO_TYPES.map((t) => t.id) as [VideoTypeId, ...VideoTypeId[]];
@@ -290,14 +292,170 @@ export function registerTools(server: McpServer, ctx: Ctx) {
     "list_cast",
     {
       title: "List the cast",
-      description: "The presenters for UGC videos: AI-made presenters and real people who agreed to appear, each with a voice. Pass a name or id as plan_video's presenter. New presenters are added in the studio (Cast, in the Assets panel).",
-      inputSchema: {},
+      description: "The presenters for UGC videos: AI-made presenters and real people who agreed to appear, each with a voice, and the videos planned with each. Pass a name or id as plan_video's presenter. add_presenter and update_presenter change the cast.",
+      inputSchema: { include_retired: z.boolean().optional().describe("Also list presenters taken out of the cast (they can be brought back with update_presenter).") },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    run("list_cast", ctx, async () => {
-      const { data } = await db.from("motion_cast").select("id, name, kind, role, portrait, voice_name").eq("active", true).order("created_at");
-      const rows = (data ?? []).map((m: any) => `- ${m.name} (${m.kind === "ai" ? "AI-made presenter" : "real person"})${m.role ? `: ${m.role}` : ""} · voice ${m.voice_name ?? "none"}${m.portrait ? "" : " · needs a photo before they can appear"} · id ${m.id}`);
-      return text(rows.length ? rows.join("\n") : "The cast is empty. Presenters are added in the studio (Cast, in the Assets panel).");
+    run("list_cast", ctx, async ({ include_retired }: { include_retired?: boolean }) => {
+      let q = db.from("motion_cast").select("id, name, kind, role, portrait, voice_name, active").order("created_at");
+      if (!include_retired) q = q.eq("active", true);
+      const { data } = await q;
+      const members = (data ?? []) as any[];
+      const { data: vids } = members.length ? await db.from("motion_projects").select("id, title, brief").in("brief->>presenter", members.map((m) => m.id)) : { data: [] };
+      const usedBy = new Map<string, string[]>();
+      for (const v of (vids ?? []) as any[]) usedBy.set(v.brief.presenter, [...(usedBy.get(v.brief.presenter) ?? []), `"${v.title}" (${v.id})`]);
+      const sheets = await castSheets(members.map((m) => m.id));
+      const rows = members.map((m) => {
+        const used = usedBy.get(m.id);
+        return `- ${m.name} (${m.kind === "ai" ? "AI-made presenter" : "real person"})${m.active ? "" : " · RETIRED"}${m.role ? `: ${m.role}` : ""} · voice ${m.voice_name ?? "none"}${m.portrait ? "" : " · needs a photo before they can appear"}${sheets.has(m.id) ? " · has a character sheet" : ""} · ${used ? `videos: ${used.join(", ")}` : "no videos"} · id ${m.id}`;
+      });
+      return text(rows.length ? rows.join("\n") : "The cast is empty. add_presenter adds someone, or the studio's Cast window (Assets panel).");
+    }),
+  );
+
+  /** Which presenters have a character sheet kept with them. */
+  async function castSheets(ids: string[]): Promise<Set<string>> {
+    if (!ids.length) return new Set();
+    const { data } = await db.from("motion_assets").select("meta").eq("meta->>library", "cast").eq("meta->>view", "sheet").in("meta->>cast", ids);
+    return new Set(((data ?? []) as any[]).map((a) => a.meta.cast));
+  }
+
+  /** A voice by ElevenLabs id or name, from the same list as the studio's voice picker. */
+  async function findVoice(want: string): Promise<{ id: string; name: string }> {
+    const res = await fetch(`${ctx.origin}/.netlify/functions/motion-voices`, { headers: { authorization: `Bearer ${ctx.me.token}` } });
+    const out: any = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || `Couldn't read the voices (${res.status}).`);
+    const all: { id: string; name: string }[] = [...(out.library ?? []), ...(out.cast ?? [])];
+    const w = want.trim().toLowerCase();
+    const v = all.find((x) => x.id === want.trim()) ?? all.find((x) => x.name.toLowerCase() === w) ?? all.find((x) => x.name.toLowerCase().startsWith(w)) ?? all.find((x) => x.name.toLowerCase().includes(w));
+    if (!v) throw new Error(`No voice called "${want}" in the studio's ElevenLabs voices. Give its exact name or voice id (a library voice must be added to the ElevenLabs account first).`);
+    return { id: v.id, name: v.name };
+  }
+
+  /** A presenter by id or name, retired ones included. */
+  async function findPresenter(want: string): Promise<{ id: string; name: string; active: boolean }> {
+    const { data } = await db.from("motion_cast").select("id, name, active").order("active", { ascending: false }).order("created_at", { ascending: false });
+    const all = (data ?? []) as { id: string; name: string; active: boolean }[];
+    const w = want.trim().toLowerCase();
+    const hits = all.filter((m) => m.id === want.trim());
+    const named = hits.length ? hits : all.filter((m) => m.name.toLowerCase() === w);
+    if (!named.length) throw new Error(`"${want}" isn't in the cast. list_cast (with include_retired) shows who is.`);
+    if (named.length > 1) throw new Error(`More than one presenter is called "${want}": ${named.map((m) => `${m.id}${m.active ? "" : " (retired)"}`).join(", ")}. Use the id.`);
+    return named[0];
+  }
+
+  /** The studio's cast function, as the Cast window calls it. */
+  async function castCall(body: Record<string, unknown>): Promise<any> {
+    const res = await fetch(`${ctx.origin}/.netlify/functions/motion-cast`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${ctx.me.token}` },
+      body: JSON.stringify(body),
+    });
+    const out: any = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || `The studio couldn't save that (${res.status}).`);
+    return out;
+  }
+
+  const CAST_UPLOADS = "motion/library/cast/uploads/";
+  const castUpload = (p: string | undefined, what: string) => {
+    if (p === undefined) return undefined;
+    if (!p.startsWith(CAST_UPLOADS) || p.includes("..")) throw new Error(`That ${what} path isn't one get_cast_upload_link gave.`);
+    return p;
+  };
+
+  server.registerTool(
+    "get_cast_upload_link",
+    {
+      title: "Upload link for a presenter's picture",
+      description: "A one-time link to upload a presenter's portrait or character sheet (HTTP PUT with the picture as the body: JPEG, PNG or WebP). Then pass the returned uploaded_path to add_presenter or update_presenter. The portrait is what the lip-sync model animates: 9:16, the presenter facing the camera, face clear and well lit.",
+      inputSchema: { filename: z.string().min(1).describe("The file's name with its extension, e.g. kola-portrait.jpg.") },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    run("get_cast_upload_link", ctx, async ({ filename }: { filename: string }) => {
+      const safe = filename.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(-80) || "portrait.jpg";
+      if (!/\.(jpe?g|png|webp)$/i.test(safe)) return fail("Send a JPEG, PNG or WebP picture (the filename needs that extension).");
+      const path = `${CAST_UPLOADS}${crypto.randomUUID().slice(0, 8)}-${safe}`;
+      const { data, error } = await db.storage.from("media").createSignedUploadUrl(path);
+      if (error || !data) throw new Error(error?.message ?? "Couldn't make an upload link.");
+      return text(`Upload with: PUT ${data.signedUrl}\n(body: the picture's bytes; header Content-Type: its type, e.g. image/jpeg; valid for 2 hours)\nThen use uploaded_path "${path}".`);
+    }),
+  );
+
+  server.registerTool(
+    "add_presenter",
+    {
+      title: "Add a presenter to the cast",
+      description:
+        "Adds a presenter for UGC videos, exactly as the studio's Cast window does: a name, whether they are AI-made (an invented person) or a real person, a line on who they are on camera, their portrait (uploaded with get_cast_upload_link) and the ElevenLabs voice they speak in. A real person needs their consent recorded, so ask the team member for it; never assume it. Optionally keeps a character sheet (front, side and back views) with them. They can present new videos at once.",
+      inputSchema: {
+        name: z.string().min(1).max(60),
+        kind: z.enum(["ai", "person"]).describe("ai: an AI-made, invented person (speaks for TaxStreem as a host or in an obvious skit, never as a customer). person: a real person who agreed to appear."),
+        role: z.string().max(200).describe("Who they are on camera, in a line, e.g. 'Calm Lagos tax adviser in his early thirties; explains things plainly'."),
+        portrait: z.string().describe("uploaded_path from get_cast_upload_link: the 9:16 front-facing photo the lip-sync model animates."),
+        voice: z.string().describe("The ElevenLabs voice they speak in, by name or voice id, e.g. 'Chinedu'."),
+        style: z.string().max(300).optional().describe("How they move and sound on camera."),
+        description: z.string().max(1000).optional().describe("AI-made presenters: what they look like, for the record."),
+        character_sheet: z.string().optional().describe("uploaded_path of a character sheet (front, side and back views) to keep with them."),
+        consent: z.string().optional().describe("Real people only: who agreed, and to what, in the team member's words."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    run("add_presenter", ctx, async (a: { name: string; kind: "ai" | "person"; role: string; portrait: string; voice: string; style?: string; description?: string; character_sheet?: string; consent?: string }) => {
+      if (a.kind === "person" && (a.consent ?? "").trim().length < 10) return fail("A real person needs their consent recorded: ask who agreed, and to what, and pass it as consent.");
+      const voice = await findVoice(a.voice);
+      const m = await castCall({
+        action: "save",
+        kind: a.kind,
+        name: a.name,
+        role: a.role,
+        style: a.style ?? "",
+        prompt: a.description ?? "",
+        path: castUpload(a.portrait, "portrait"),
+        sheetPath: castUpload(a.character_sheet, "character sheet"),
+        voiceId: voice.id,
+        voiceName: voice.name,
+        ...(a.kind === "person" ? { consent: { statement: a.consent!.trim() } } : {}),
+      });
+      return text(`Added ${m.name} to the cast (${m.kind === "ai" ? "AI-made presenter" : "real person"}, voice ${voice.name}${a.character_sheet ? ", character sheet kept" : ""}). Id ${m.id}. They show in the studio's Cast window and in New video's presenter list, and plan_video takes their name as presenter.`);
+    }),
+  );
+
+  server.registerTool(
+    "update_presenter",
+    {
+      title: "Change a presenter",
+      description:
+        "Changes a presenter, by name or id: their name, role, style, voice, portrait or character sheet, or takes them out of the cast (active false, as the Cast window's Remove does) or brings them back (active true). What you leave out stays. Taking someone out keeps the takes of videos already made, but a video planned with them can't be rebuilt until it gets another presenter, so check list_cast's videos and ask the team member first.",
+      inputSchema: {
+        presenter: z.string().describe("Name or id; use the id when two share a name."),
+        name: z.string().min(1).max(60).optional(),
+        role: z.string().max(200).optional(),
+        style: z.string().max(300).optional(),
+        voice: z.string().optional().describe("A new ElevenLabs voice, by name or voice id."),
+        portrait: z.string().optional().describe("uploaded_path of a new portrait from get_cast_upload_link."),
+        character_sheet: z.string().optional().describe("uploaded_path of a character sheet from get_cast_upload_link."),
+        active: z.boolean().optional().describe("false takes them out of the cast; true brings them back."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    run("update_presenter", ctx, async (a: { presenter: string; name?: string; role?: string; style?: string; voice?: string; portrait?: string; character_sheet?: string; active?: boolean }) => {
+      const { presenter, ...changes } = a;
+      if (!Object.values(changes).some((v) => v !== undefined)) return fail("Nothing to change.");
+      const who = await findPresenter(presenter);
+      const voice = a.voice ? await findVoice(a.voice) : null;
+      const m = await castCall({
+        action: "update",
+        id: who.id,
+        name: a.name,
+        role: a.role,
+        style: a.style,
+        active: a.active,
+        path: castUpload(a.portrait, "portrait"),
+        sheetPath: castUpload(a.character_sheet, "character sheet"),
+        ...(voice ? { voiceId: voice.id, voiceName: voice.name } : {}),
+      });
+      const did = [a.active === false ? "taken out of the cast" : a.active === true ? "back in the cast" : "", voice ? `voice ${voice.name}` : "", a.portrait ? "new portrait" : "", a.character_sheet ? "character sheet kept" : "", a.name || a.role || a.style ? "details changed" : ""].filter(Boolean);
+      return text(`${m.name} (id ${m.id}): ${did.join(", ")}.`);
     }),
   );
 
