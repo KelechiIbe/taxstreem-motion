@@ -52,6 +52,75 @@ export interface ScreenLabels {
 export const LIBRARY_DIR = "motion/library/screens";
 export const LIBRARY_FILES = { guide: `${LIBRARY_DIR}/_library/README.md`, sheet: `${LIBRARY_DIR}/_library/screens.csv`, manifest: `${LIBRARY_DIR}/_library/manifest.json` };
 
+/** A screen's key: product, device and name, e.g. business/iphone/vat-returns. Adding a screen with a key that's there replaces it. */
+export const SCREEN_KEY = /^[a-z0-9-]+\/[a-z]+\/[a-z0-9-]+$/;
+
+/** What the library knows about one screen, as its manifest.json lists it (less the names of its picture files). */
+export interface ScreenFacts {
+  key: string;
+  product: string;
+  product_key: string;
+  module: string;
+  screen: string;
+  state: string | null;
+  device: ScreenDevice;
+  caption: string;
+  tags: string[];
+  url: string;
+  width: number;
+  height: number;
+  business?: string;
+  elements: ScreenElement[];
+  visible_text?: string;
+}
+
+/** The size and parts of a screen's full page, when it has one. */
+export interface ScreenFullFacts {
+  width: number;
+  height: number;
+  elements: ScreenElement[];
+}
+
+/** Where a screen's files live in storage: its picture, its preview, its labels and its full page. */
+export function screenFiles(key: string) {
+  return { image: `${LIBRARY_DIR}/${key}.png`, preview: `${LIBRARY_DIR}/${key}-preview.jpg`, labels: `${LIBRARY_DIR}/${key}-labels.json`, full: `${LIBRARY_DIR}/${key}--full.png` };
+}
+
+/** The labels file a screen is stored with. Shared by the studio's import, the import script and the connector, so all three store a screen the same way. */
+export function screenLabelsFile(s: ScreenFacts, full?: ScreenFullFacts): ScreenLabels {
+  return { key: s.key, elements: s.elements ?? [], text: s.visible_text ?? "", ...(full ? { full: { width: full.width, height: full.height, elements: full.elements ?? [] } } : {}) };
+}
+
+/** The asset row's meta for a library screen (its labels and preview at the usual places). */
+export function screenMetaFor(s: ScreenFacts, full?: ScreenFullFacts): ScreenMeta {
+  const f = screenFiles(s.key);
+  return {
+    library: "screens",
+    key: s.key,
+    product: s.product,
+    productKey: s.product_key,
+    module: s.module,
+    screen: s.screen,
+    state: s.state || null,
+    device: s.device,
+    caption: s.caption,
+    tags: s.tags ?? [],
+    url: s.url,
+    width: s.width,
+    height: s.height,
+    preview: f.preview,
+    labels: f.labels,
+    business: s.business,
+    elements: (s.elements ?? []).length,
+    ...(full ? { full: { path: f.full, width: full.width, height: full.height, elements: (full.elements ?? []).length } } : {}),
+  };
+}
+
+/** The motion_assets row of a library screen (project_id stays null). */
+export function screenRow(meta: ScreenMeta) {
+  return { kind: "image" as const, name: screenTitle(meta), path: screenFiles(meta.key).image, mime: "image/png", meta };
+}
+
 export const DEVICE_LABEL: Record<ScreenDevice, string> = { desktop: "Desktop", iphone: "iPhone", android: "Android phone", tablet: "Tablet" };
 export const DEVICES: ScreenDevice[] = ["desktop", "iphone", "android", "tablet"];
 

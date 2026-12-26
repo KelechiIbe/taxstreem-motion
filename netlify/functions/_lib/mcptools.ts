@@ -8,6 +8,9 @@ import { AUDIENCES, AUDIENCE_BY_ID, PLATFORMS, PRODUCTS, VIDEO_TYPES, VIDEO_TYPE
 import { BLUEPRINTS, BLUEPRINT_BY_ID, blueprintMenu } from "../../../src/runtime/blueprints";
 import { LOOKS } from "../../../src/runtime/looks";
 import type { Format } from "../../../src/runtime/types";
+import { screenTitle, type ScreenLabels, type ScreenMeta } from "../../../src/runtime/screens";
+import { download } from "./db";
+import { ElementSchema, FieldsSchema, FullPageSchema, SCREEN_INCOMING, SourceSchema, videosShowing, type ScreenSave, type ScreenSaveResult } from "./screenlib";
 
 export const INSTRUCTIONS = `TaxStreem Motion is TaxStreem's video studio. It plans, scripts and builds marketing videos (product demos, walkthroughs, feature spotlights, explainers, launches, the Manual Has Expired campaign formats, brand films, developer demos) from real TaxStreem product screens, with voiceover and music.
 
@@ -17,6 +20,8 @@ How to make a video for the team:
 3. When the person approves, call approve_plan. Never approve on their behalf without a clear yes. With then "produce" the studio writes the script, records the voiceover, composes music and builds the video on its own (two to four minutes); with "script" it stops after the script for the person to read (approve_script then builds).
 4. While it builds, handle media_needs: for each Envato item, use the Envato connector to search, then license and download it to an Envato project named after the video (the studio's suggested project name), and pass the download link and the licence certificate link to add_media straight away (the links expire). Pexels stock and ElevenLabs sound are already automatic. For each item marked "from the team" (a real WhatsApp chat, their Excel file, a bank app, their shop), ask the person for it: real images are the studio's default.
 5. When every item is added, build_video rebuilds with them. get_video gives the link to watch; export to MP4 happens in the studio (Export button).
+
+The screen library: find_screens and get_screen read it. When the person asks to add or change a screen, use add_screen or update_screen (the picture comes from an https link, or from get_screen_upload_link). Give each screen a clear caption and tags, and its parts (buttons, headings, fields, panels) with boxes in fractions of the picture, because videos aim the camera and press buttons by those boxes. Updating a screen changes how every video that shows it looks the next time it renders, so check get_screen first and tell the person which videos use it. There is no tool to remove a screen.
 
 Rules: TaxStreem claims come from the studio's knowledge base; don't add claims, figures or customer names the plan doesn't have. Never license or download from Envato without the person's go-ahead for that video. Deleting videos and changing Settings stay in the studio.`;
 
@@ -127,6 +132,36 @@ async function needsFor(ctx: Ctx, p: any): Promise<Need[]> {
   return out;
 }
 
+// ---------------------------------------------------------------- the screen library
+
+async function libraryScreen(ctx: Ctx, key: string): Promise<{ id: string; name: string; meta: any } | undefined> {
+  const { data, error } = await ctx.me.db.from("motion_assets").select("id, name, meta").is("project_id", null).eq("meta->>library", "screens").eq("meta->>key", key).limit(1);
+  if (error) throw new Error(error.message);
+  return data?.[0];
+}
+
+/** Stores a screen through motion-screen, which has ffmpeg for the PNG and the preview. */
+async function saveScreen(ctx: Ctx, req: ScreenSave): Promise<ScreenSaveResult> {
+  const res = await fetch(`${ctx.origin}/.netlify/functions/motion-screen`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${ctx.me.token}` },
+    body: JSON.stringify(req),
+  });
+  const out: any = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(out.error || `The studio couldn't save the screen (${res.status}).`);
+  return out as ScreenSaveResult;
+}
+
+function screenSaved(r: ScreenSaveResult): string {
+  return [
+    `${r.added ? "Added" : "Updated"} ${r.key}: ${r.name}, ${r.width}×${r.height}, ${r.elements} parts${r.full ? `, full page ${r.full.width}×${r.full.height} with ${r.full.elements} parts` : ""} (asset id ${r.id}).`,
+    r.usedBy.length ? `Videos that show it and will use the change the next time they render: ${r.usedBy.join("; ")}.` : "",
+    ...r.notes,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
 // ---------------------------------------------------------------- the tools
 
 export function registerTools(server: McpServer, ctx: Ctx) {
@@ -180,10 +215,10 @@ export function registerTools(server: McpServer, ctx: Ctx) {
     "find_screens",
     {
       title: "Find product screens",
-      description: "Searches the library of real TaxStreem product screens (Business, Partner Portal, sign-in) by words, product and device. Useful to suggest what a video can show; the planner picks screens on its own too.",
+      description: "Searches the library of real TaxStreem product screens (Business, Partner Portal, sign-in) by words, product and device, and gives each screen's key. Useful to suggest what a video can show; the planner picks screens on its own too. get_screen gives one screen in full.",
       inputSchema: {
         query: z.string().min(2).describe("Plain words, e.g. 'vat return', 'invoice', 'bank statement upload', 'payroll'."),
-        product: z.enum(["business", "partner", "account"]).optional(),
+        product: z.string().optional().describe("The product part of the key, e.g. business, partner, account."),
         device: z.enum(["desktop", "iphone", "android", "tablet"]).optional().describe("iphone or android for 9:16, desktop for 16:9."),
         limit: z.number().int().min(1).max(30).optional(),
       },
@@ -465,6 +500,105 @@ export function registerTools(server: McpServer, ctx: Ctx) {
       const { data, error } = await db.storage.from("media").createSignedUploadUrl(path);
       if (error || !data) throw new Error(error?.message ?? "Couldn't make an upload link.");
       return text(`Upload with: PUT ${data.signedUrl}\n(body: the file bytes; header Content-Type: the file's type; valid for 2 hours, up to 50 MB)\nThen add_media with uploaded_path "${path}".`);
+    }),
+  );
+
+  // ---------------------------------------------------------------- the screen library
+
+  server.registerTool(
+    "get_screen",
+    {
+      title: "One library screen in full",
+      description: "Everything the screen library holds about one screen, by its key: product, module, screen, state, device, caption, tags, address, size, its parts with their boxes, the text on it, its full page, and the videos that show it. Read it before update_screen.",
+      inputSchema: { key: z.string().min(3).describe("The screen's key from find_screens, e.g. business/iphone/vat-returns.") },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    run("get_screen", ctx, async ({ key }: { key: string }) => {
+      const a = await libraryScreen(ctx, key.replace(/#full$/, ""));
+      if (!a) return fail(`The library has no screen ${key}. find_screens shows the keys.`);
+      const m = a.meta as ScreenMeta;
+      const l: ScreenLabels = m.labels ? await download(db, m.labels).then((b) => JSON.parse(b.toString("utf8"))).catch(() => ({ key: m.key, elements: [] })) : { key: m.key, elements: [] };
+      const r3 = (v: number) => Math.round(v * 1000) / 1000;
+      const part = (e: any) => `  ${e.kind} "${e.label}" x ${r3(e.box.x)} y ${r3(e.box.y)} w ${r3(e.box.w)} h ${r3(e.box.h)}`;
+      const videos = await videosShowing(db, a.id, m.key);
+      return text(
+        [
+          `SCREEN ${m.key} (asset id ${a.id}): ${screenTitle(m)}`,
+          `product "${m.product}" · module "${m.module}" · screen "${m.screen}"${m.state ? ` · state "${m.state}"` : ""} · device ${m.device} · ${m.width}×${m.height}${m.business ? ` · business "${m.business}"` : ""}`,
+          `url: ${m.url || "none"}`,
+          `caption: ${m.caption}`,
+          `tags: ${(m.tags ?? []).join(", ") || "none"}`,
+          `parts (${(l.elements ?? []).length}, fractions of the picture):\n${(l.elements ?? []).map(part).join("\n") || "  none"}`,
+          m.full ? `full page ${m.full.width}×${m.full.height} (media id "${a.id}#full"), parts (${l.full?.elements?.length ?? 0}, fractions of the full page):\n${(l.full?.elements ?? []).map(part).join("\n") || "  none"}` : "No full page.",
+          l.text ? `text on the screen: ${l.text.length > 3000 ? `${l.text.slice(0, 3000)}…` : l.text}` : "",
+          videos.length ? `Videos that show it: ${videos.join("; ")}.` : "No video shows it now.",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      );
+    }),
+  );
+
+  server.registerTool(
+    "get_screen_upload_link",
+    {
+      title: "Upload link for a library screen",
+      description: "A one-time link to upload a screenshot for the screen library (HTTP PUT with the picture as the body: PNG, JPEG or WebP, up to 40 MB), for when there is a file rather than a link to it. Then pass the returned uploaded_path to add_screen or update_screen as image (or full_page.image).",
+      inputSchema: { filename: z.string().min(1) },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    run("get_screen_upload_link", ctx, async ({ filename }: { filename: string }) => {
+      const safe = filename.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(-80) || "screen.png";
+      const path = `${SCREEN_INCOMING}${crypto.randomUUID().slice(0, 8)}-${safe}`;
+      const { data, error } = await db.storage.from("media").createSignedUploadUrl(path);
+      if (error || !data) throw new Error(error?.message ?? "Couldn't make an upload link.");
+      return text(`Upload with: PUT ${data.signedUrl}\n(body: the picture's bytes; header Content-Type: its type, e.g. image/png; valid for 2 hours)\nThen use uploaded_path "${path}" as the image.`);
+    }),
+  );
+
+  const screenInput = {
+    ...FieldsSchema,
+    elements: z.array(ElementSchema).max(400).optional().describe("The screen's parts worth aiming at or pressing: buttons, headings, fields, tabs, panels, rows, charts, with boxes in fractions of the picture. On update_screen, the whole new list (it replaces the old one)."),
+    full_page: FullPageSchema.optional().describe("For a long page: a tall picture of the whole page, and its parts in fractions of that picture."),
+  };
+
+  server.registerTool(
+    "add_screen",
+    {
+      title: "Add a screen to the library",
+      description:
+        "Adds a new real TaxStreem product screen to the studio's screen library, stored exactly as Import library stores it (the picture as a PNG, a preview, a labels file with its parts and text, and the full page when given), so the planner, find_screens and product journeys can use it at once. Needs the key, the picture, module, screen and caption; give tags and the parts too. Fails if the key is taken (use update_screen).",
+      inputSchema: {
+        key: z.string().min(5).describe("product/device/name in lower case with hyphens, e.g. business/iphone/payroll-run. The device is desktop, iphone, android or tablet."),
+        image: SourceSchema.describe("The screenshot: an https link, or uploaded_path from get_screen_upload_link."),
+        ...screenInput,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    run("add_screen", ctx, async (a: Omit<ScreenSave, "mode">) => {
+      const r = await saveScreen(ctx, { ...a, mode: "add" });
+      return text(screenSaved(r));
+    }),
+  );
+
+  server.registerTool(
+    "update_screen",
+    {
+      title: "Change a library screen",
+      description:
+        "Changes a screen already in the library, by its key: any of its facts (product, module, screen, state, caption, tags, address, business, text), its parts, its picture, or its full page. What you leave out stays as it is; tags and elements, when given, replace the old lists. A new picture replaces the old one in place, so every video that shows the screen uses the new picture the next time it renders: read get_screen first, and tell the person which videos it lists.",
+      inputSchema: {
+        key: z.string().min(5).describe("The screen's key from find_screens or get_screen."),
+        image: SourceSchema.optional().describe("A new screenshot, to replace the picture."),
+        ...screenInput,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    run("update_screen", ctx, async (a: Omit<ScreenSave, "mode">) => {
+      const changes = Object.entries(a).filter(([k, v]) => k !== "key" && v !== undefined);
+      if (!changes.length) return fail("Nothing to change: give the facts, parts or picture to update.");
+      const r = await saveScreen(ctx, { ...a, mode: "update" });
+      return text(screenSaved(r));
     }),
   );
 }

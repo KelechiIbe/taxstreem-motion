@@ -21,6 +21,11 @@
   external_node_modules = ["ffmpeg-static"]
   included_files = ["node_modules/ffmpeg-static/**"]
 
+# motion-screen makes a library screen's PNG and its preview with the same ffmpeg
+[functions.motion-screen]
+  external_node_modules = ["ffmpeg-static"]
+  included_files = ["node_modules/ffmpeg-static/**"]
+
 [[redirects]]
   from = "/*"
   to = "/index.html"
