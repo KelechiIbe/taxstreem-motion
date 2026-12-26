@@ -20,6 +20,7 @@ import { checkSpec } from "../../src/runtime/validate";
 import { applyEdits, hasEdits, type SpecEdits } from "../../src/runtime/specedits";
 import { mediaIds } from "../../src/runtime/audioplan";
 import { LOOK_BY_ID } from "../../src/runtime/looks";
+import { allRows } from "../../src/runtime/pages";
 import { describeScreen, devicesFor, isScreen, resolveFlowTargets, searchScreens, type ScreenLabels } from "../../src/runtime/screens";
 import type { FocusMark, Format, Script, ScriptScene, VideoSpec } from "../../src/runtime/types";
 
@@ -93,7 +94,7 @@ export default async (req: Request) => {
     const scriptSystem = withKnowledge(SCRIPT_SYSTEM, knowledgeBlock(kb, "script"));
     const buildSystem = withKnowledge(GENERATE_SYSTEM, knowledgeBlock(kb, "build"));
     const reviewSystem = withKnowledge(REVIEW_SYSTEM, knowledgeBlock(kb, "review"));
-    const loadAssets = async () => ((await db!.from("motion_assets").select("*").or(`project_id.eq.${project.id},project_id.is.null`).order("created_at")).data ?? []) as Asset[];
+    const loadAssets = () => allRows<Asset>((from, to) => db!.from("motion_assets").select("*").or(`project_id.eq.${project.id},project_id.is.null`).order("created_at").order("id").range(from, to));
     let assets = await loadAssets();
     const idsFor = (list: Asset[]) => ({
       imageIds: new Set(list.filter((a) => a.kind === "image").flatMap((a) => (a.meta?.full ? [a.id, `${a.id}#full`] : [a.id]))),
@@ -581,7 +582,7 @@ async function screenContext(db: SupabaseClient, assets: Asset[], project: any, 
     found.push(describeScreen(a.id, a.meta, l?.elements));
   }
   const text = [
-    `TaxStreem product screens library: ${screens.length} real screens of the live products (Business, Partner Portal, sign-in and account), filled with demo businesses, on desktop, iPhone, Android phone and tablet. They are image assets: use their ids like any uploaded screenshot.`,
+    `TaxStreem product screens library: ${screens.length} real screens of the live products (Business, Personal, Partner Portal, Developer Portal, sign-in and account), filled with demo businesses, on desktop, iPhone, Android phone and tablet. They are image assets: use their ids like any uploaded screenshot.`,
     chosen.length ? `Screens this video uses or the team attached:\n${lines.join("\n")}` : "",
     found.length
       ? `Library screens that match the request, for ${devices.join(" or ")} (${project.format}); use them when they show what a scene needs:\n${found.join("\n")}`

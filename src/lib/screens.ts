@@ -2,6 +2,7 @@
 // The library comes as one or more ZIP files, each with a manifest.json listing its screens. Importing again
 // replaces screens with the same key, so a newer library updates the shelf without duplicates.
 import { unzipSync } from "fflate";
+import { allRows } from "../runtime/pages";
 import type { ScreenElement, ScreenFacts, ScreenFullFacts, ScreenLabels, ScreenMeta } from "../runtime/screens";
 import { LIBRARY_FILES, SCREEN_KEY, screenFiles, screenLabelsFile, screenMetaFor, screenRow } from "../runtime/screens";
 import { jpegPreview, type AssetRow } from "./assets";
@@ -14,7 +15,7 @@ interface ManifestScreen extends ScreenFacts {
 }
 
 export async function loadScreens(): Promise<AssetRow[]> {
-  return check(await sb.from("motion_assets").select("*").is("project_id", null).eq("meta->>library", "screens").order("name")) as AssetRow[];
+  return allRows<AssetRow>((from, to) => sb.from("motion_assets").select("*").is("project_id", null).eq("meta->>library", "screens").order("name").order("id").range(from, to));
 }
 
 const labelCache = new Map<string, Promise<ScreenLabels>>();

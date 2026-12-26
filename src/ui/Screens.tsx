@@ -10,7 +10,9 @@ import type { Format } from "../runtime/types";
 const PRODUCTS: { key: string; label: string }[] = [
   { key: "", label: "All products" },
   { key: "business", label: "Business" },
+  { key: "personal", label: "Personal" },
   { key: "partner", label: "Partner Portal" },
+  { key: "developer", label: "Developer" },
   { key: "account", label: "Sign-in and account" },
 ];
 

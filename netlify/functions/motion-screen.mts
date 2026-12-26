@@ -12,6 +12,7 @@ import { exec, ffmpegPath, ffprobe } from "./_lib/ffmpeg";
 import { fetchBuffer } from "./_lib/media";
 import { SCREEN_INCOMING, ScreenSaveSchema, videosShowing, type ScreenSave, type ScreenSaveResult } from "./_lib/screenlib";
 import { DEVICES, screenFiles, screenLabelsFile, screenMetaFor, screenRow, type ScreenDevice, type ScreenFacts, type ScreenFullFacts, type ScreenLabels, type ScreenMeta } from "../../src/runtime/screens";
+import { allRows } from "../../src/runtime/pages";
 import { PRODUCTS } from "../../src/runtime/videotypes";
 
 const MAX_IMAGE = 40 * 1024 * 1024;
@@ -166,9 +167,7 @@ async function put(db: SupabaseClient, path: string, buf: Buffer, contentType: s
 }
 
 async function libraryRows(db: SupabaseClient): Promise<{ id: string; name: string; meta: any }[]> {
-  const { data, error } = await db.from("motion_assets").select("id, name, meta").is("project_id", null).eq("meta->>library", "screens");
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  return allRows((from, to) => db.from("motion_assets").select("id, name, meta").is("project_id", null).eq("meta->>library", "screens").order("id").range(from, to));
 }
 
 /** The name the product's other screens use, else the studio's own name for it. */

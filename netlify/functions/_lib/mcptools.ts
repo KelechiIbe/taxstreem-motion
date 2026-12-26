@@ -4,6 +4,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { Caller } from "./db";
+import { allRows } from "../../../src/runtime/pages";
 import { AUDIENCES, AUDIENCE_BY_ID, PLATFORMS, PRODUCTS, VIDEO_TYPES, VIDEO_TYPE_BY_ID, typeMenu, type Brief, type Plan, type VideoTypeId } from "../../../src/runtime/videotypes";
 import { BLUEPRINTS, BLUEPRINT_BY_ID, blueprintMenu } from "../../../src/runtime/blueprints";
 import { LOOKS } from "../../../src/runtime/looks";
@@ -220,20 +221,19 @@ export function registerTools(server: McpServer, ctx: Ctx) {
     "find_screens",
     {
       title: "Find product screens",
-      description: "Searches the library of real TaxStreem product screens (Business, Partner Portal, sign-in) by words, product and device, and gives each screen's key. Useful to suggest what a video can show; the planner picks screens on its own too. get_screen gives one screen in full.",
+      description: "Searches the library of real TaxStreem product screens (Business, Personal, Partner Portal, Developer Portal, sign-in) by words, product and device, and gives each screen's key. Useful to suggest what a video can show; the planner picks screens on its own too. get_screen gives one screen in full.",
       inputSchema: {
         query: z.string().min(2).describe("Plain words, e.g. 'vat return', 'invoice', 'bank statement upload', 'payroll'."),
-        product: z.string().optional().describe("The product part of the key, e.g. business, partner, account."),
+        product: z.string().optional().describe("The product part of the key, e.g. business, personal, partner, developer, account."),
         device: z.enum(["desktop", "iphone", "android", "tablet"]).optional().describe("iphone or android for 9:16, desktop for 16:9."),
         limit: z.number().int().min(1).max(30).optional(),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     run("find_screens", ctx, async ({ query, product, device, limit }: { query: string; product?: string; device?: string; limit?: number }) => {
-      const { data, error } = await db.from("motion_assets").select("name, meta").is("project_id", null).eq("meta->>library", "screens");
-      if (error) throw new Error(error.message);
+      const data = await allRows((from, to) => db.from("motion_assets").select("name, meta").is("project_id", null).eq("meta->>library", "screens").order("id").range(from, to));
       const words = query.toLowerCase().split(/[^a-z0-9₦]+/).filter((w) => w.length > 1);
-      const scored = (data ?? [])
+      const scored = data
         .filter((a: any) => (!product || a.meta.productKey === product || String(a.meta.key).startsWith(`${product}/`)) && (!device || a.meta.device === device))
         .map((a: any) => {
           const hay = `${a.meta.key} ${a.name} ${a.meta.caption} ${(a.meta.tags ?? []).join(" ")} ${a.meta.module} ${a.meta.screen} ${a.meta.state ?? ""}`.toLowerCase();
