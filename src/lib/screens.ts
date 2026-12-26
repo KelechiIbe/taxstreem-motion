@@ -2,33 +2,16 @@
 // The library comes as one or more ZIP files, each with a manifest.json listing its screens. Importing again
 // replaces screens with the same key, so a newer library updates the shelf without duplicates.
 import { unzipSync } from "fflate";
-import type { ScreenDevice, ScreenElement, ScreenLabels, ScreenMeta } from "../runtime/screens";
-import { LIBRARY_DIR, LIBRARY_FILES, screenTitle } from "../runtime/screens";
+import type { ScreenElement, ScreenFacts, ScreenFullFacts, ScreenLabels, ScreenMeta } from "../runtime/screens";
+import { LIBRARY_FILES, SCREEN_KEY, screenFiles, screenLabelsFile, screenMetaFor, screenRow } from "../runtime/screens";
 import { jpegPreview, type AssetRow } from "./assets";
 import { check, fileUrl, sb, upload } from "./supabase";
 
 /** One screen as the library's manifest.json lists it. */
-interface ManifestScreen {
-  key: string;
-  product: string;
-  product_key: string;
-  module: string;
-  screen: string;
-  state: string | null;
-  device: ScreenDevice;
-  caption: string;
-  tags: string[];
-  url: string;
-  width: number;
-  height: number;
+interface ManifestScreen extends ScreenFacts {
   file: string;
-  business?: string;
-  elements: ScreenElement[];
-  visible_text?: string;
   full_page?: { file: string; width: number; height: number; elements?: ScreenElement[] } | null;
 }
-
-const KEY = /^[a-z0-9-]+\/[a-z]+\/[a-z0-9-]+$/;
 
 export async function loadScreens(): Promise<AssetRow[]> {
   return check(await sb.from("motion_assets").select("*").is("project_id", null).eq("meta->>library", "screens").order("name")) as AssetRow[];
@@ -77,7 +60,7 @@ export async function importScreens(files: File[], say: (m: string) => void): Pr
     for (const s of list) {
       n++;
       const png = zip[base + s.file];
-      if (!KEY.test(s.key ?? "") || !png) {
+      if (!SCREEN_KEY.test(s.key ?? "") || !png) {
         skipped.push(s.key || s.file);
         continue;
       }
@@ -86,47 +69,18 @@ export async function importScreens(files: File[], say: (m: string) => void): Pr
       const bmp = await createImageBitmap(blob);
       const preview = await jpegPreview(bmp);
       bmp.close();
-      const path = `${LIBRARY_DIR}/${s.key}.png`;
-      const ppath = `${LIBRARY_DIR}/${s.key}-preview.jpg`;
-      const lpath = `${LIBRARY_DIR}/${s.key}-labels.json`;
-      await upload(path, blob, "image/png");
-      await upload(ppath, preview, "image/jpeg");
+      const at = screenFiles(s.key);
+      await upload(at.image, blob, "image/png");
+      await upload(at.preview, preview, "image/jpeg");
       const fullPng = s.full_page?.file ? zip[base + s.full_page.file] : undefined;
-      let full: ScreenMeta["full"];
+      let full: ScreenFullFacts | undefined;
       if (s.full_page && fullPng) {
-        const fpath = `${LIBRARY_DIR}/${s.key}--full.png`;
-        await upload(fpath, new Blob([fullPng as BlobPart], { type: "image/png" }), "image/png");
-        full = { path: fpath, width: s.full_page.width, height: s.full_page.height, elements: (s.full_page.elements ?? []).length };
+        await upload(at.full, new Blob([fullPng as BlobPart], { type: "image/png" }), "image/png");
+        full = { width: s.full_page.width, height: s.full_page.height, elements: s.full_page.elements ?? [] };
       }
-      const labels: ScreenLabels = {
-        key: s.key,
-        elements: s.elements ?? [],
-        text: s.visible_text ?? "",
-        ...(s.full_page && full ? { full: { width: s.full_page.width, height: s.full_page.height, elements: s.full_page.elements ?? [] } } : {}),
-      };
-      await upload(lpath, new Blob([JSON.stringify(labels)], { type: "application/json" }), "application/json");
-      labelCache.delete(lpath);
-      const meta: ScreenMeta = {
-        library: "screens",
-        key: s.key,
-        product: s.product,
-        productKey: s.product_key,
-        module: s.module,
-        screen: s.screen,
-        state: s.state || null,
-        device: s.device,
-        caption: s.caption,
-        tags: s.tags ?? [],
-        url: s.url,
-        width: s.width,
-        height: s.height,
-        preview: ppath,
-        labels: lpath,
-        business: s.business,
-        elements: (s.elements ?? []).length,
-        ...(full ? { full } : {}),
-      };
-      const row = { kind: "image" as const, name: screenTitle(meta), path, mime: "image/png", meta };
+      await upload(at.labels, new Blob([JSON.stringify(screenLabelsFile(s, full))], { type: "application/json" }), "application/json");
+      labelCache.delete(at.labels);
+      const row = screenRow(screenMetaFor(s, full));
       const had = existing.get(s.key);
       if (had) {
         check(await sb.from("motion_assets").update(row).eq("id", had.id));
