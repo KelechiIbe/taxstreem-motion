@@ -40,6 +40,18 @@ export async function portraitUrls(rows: CastRow[]): Promise<Record<string, stri
   return out;
 }
 
+/** Signed URLs for the character sheets kept with presenters (front, side and back views), by presenter id; the newest wins. */
+export async function sheetUrls(rows: CastRow[]): Promise<Record<string, string>> {
+  if (!rows.length) return {};
+  const sheets = check(
+    await sb.from("motion_assets").select("path, meta, created_at").eq("meta->>library", "cast").eq("meta->>view", "sheet").in("meta->>cast", rows.map((r) => r.id)).order("created_at"),
+  ) as { path: string; meta: { cast: string } }[];
+  const newest = new Map(sheets.map((a) => [a.meta.cast, a.path] as const));
+  const out: Record<string, string> = {};
+  await Promise.all([...newest].map(async ([id, path]) => (out[id] = await fileUrl(path))));
+  return out;
+}
+
 function VoicePick({ voices, value, onChange }: { voices: Voice[]; value: string; onChange: (v: Voice | null) => void }) {
   return (
     <select value={value} onChange={(e) => onChange(voices.find((v) => v.id === e.target.value) ?? null)}>
@@ -57,6 +69,7 @@ function VoicePick({ voices, value, onChange }: { voices: Voice[]; value: string
 export function CastModal({ onClose }: { onClose: () => void }) {
   const [rows, setRows] = useState<CastRow[] | null>(null);
   const [urls, setUrls] = useState<Record<string, string>>({});
+  const [sheets, setSheets] = useState<Record<string, string>>({});
   const [voices, setVoices] = useState<Voice[]>([]);
   const [mode, setMode] = useState<null | "ai" | "person">(null);
   const [err, setErr] = useState<string | null>(null);
@@ -65,6 +78,7 @@ export function CastModal({ onClose }: { onClose: () => void }) {
     const r = await loadCast();
     setRows(r);
     setUrls(await portraitUrls(r));
+    setSheets(await sheetUrls(r).catch(() => ({})));
   };
   useEffect(() => {
     reload().catch((e) => setErr(e.message));
@@ -128,6 +142,11 @@ export function CastModal({ onClose }: { onClose: () => void }) {
                         <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => e.target.files?.[0] && addPhoto(r, e.target.files[0])} />
                         {busy === r.id ? "Adding…" : "New photo"}
                       </label>
+                    )}
+                    {sheets[r.id] && (
+                      <a className="btn small ghost" href={sheets[r.id]} target="_blank" rel="noreferrer" title="Front, side and back views">
+                        Character sheet
+                      </a>
                     )}
                     <button className="btn small ghost" onClick={() => retire(r)}>Remove</button>
                   </span>

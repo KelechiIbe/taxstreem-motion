@@ -22,6 +22,10 @@ Claude Code: `claude mcp add --transport http taxstreem-motion https://<studio>/
 | `add_screen` | Adds a new screen to the library from an https link or an uploaded file, with its caption, tags, parts and full page. |
 | `update_screen` | Changes a library screen's facts, parts, picture or full page; what's left out stays as it is. |
 | `get_screen_upload_link` | A one-time upload link for a screenshot Claude has as a file, for `add_screen` or `update_screen`. |
+| `list_cast` | The presenters for UGC videos, each with their voice and the videos planned with them (`include_retired` adds those taken out). |
+| `add_presenter` | Adds a presenter (AI-made, or a real person with their consent) with a portrait, a voice and an optional character sheet, as the Cast window does. |
+| `update_presenter` | Changes a presenter's name, role, style, voice, portrait or character sheet, or takes them out of the cast or brings them back. |
+| `get_cast_upload_link` | A one-time upload link for a presenter's portrait or character sheet, for `add_presenter` or `update_presenter`. |
 | `plan_video` | Creates a video from a brief and starts the plan (about a minute). |
 | `revise_plan` | Changes the plan in the person's words; a revised plan needs approving again. |
 | `get_video` | The plan, script, latest version, the task running now, Envato items still needed and the link. |
@@ -43,6 +47,10 @@ It can't delete videos or library screens, change Settings or export: deleting s
 ## Changing the screen library
 
 `add_screen` and `update_screen` call `motion-screen`, which stores a screen the way Import library does, through the same builders (`screenMetaFor`, `screenLabelsFile`, `screenRow` in `src/runtime/screens.ts`): the picture as `media/motion/library/screens/<key>.png` (JPEG and WebP are converted with ffmpeg), a JPEG preview of at most 1568 px on white, the labels file with the parts and text, the full page when given, and the `motion_assets` row with `project_id` null and `meta.library` "screens". A key is `product/device/name` (for example `business/iphone/payroll-run`); adding a key that's there is refused, so a replacement is always a deliberate `update_screen`. An update keeps what it isn't given, replaces the picture in place (so videos that show the screen pick it up at their next render, and the tool names them), and warns when a new picture keeps the old parts. Files uploaded with `get_screen_upload_link` wait under `media/motion/library/screens/_incoming/` and are removed once stored. There is no tool to remove a screen: videos refer to screens by asset id, so removing one could break a video.
+
+## Changing the cast
+
+`add_presenter` and `update_presenter` call `motion-cast` (actions `save` and `update`), the same function as the Cast window, as the signed-in team member. Pictures are uploaded with `get_cast_upload_link` to `media/motion/library/cast/uploads/` and moved into `media/motion/library/cast/` when saved: the portrait (what Creatify Aurora animates; 9:16, facing the camera) becomes the presenter's `portrait`, and a character sheet becomes a team-library image with `meta` `{ library: "cast", cast: <presenter id>, view: "sheet" }`, shown on the presenter's card. Voices are matched by name or id against the same list as the studio's voice picker (`motion-voices`). A real person needs a consent statement. Taking a presenter out sets `active` false, like the Cast window's Remove: videos keep their takes, and the row can be brought back.
 
 ## How sign-in works
 
