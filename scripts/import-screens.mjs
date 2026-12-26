@@ -61,9 +61,13 @@ const title = (m) => `${m.product} · ${m.screen}${m.state ? ` · ${m.state}` : 
 
 const existing = new Map();
 {
-  const { data, error } = await sb.from("motion_assets").select("id, meta").is("project_id", null).eq("meta->>library", "screens");
-  if (error) throw error;
-  for (const r of data) existing.set(r.meta.key, r);
+  // One request returns at most 1,000 rows, so read the library page by page.
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from("motion_assets").select("id, meta").is("project_id", null).eq("meta->>library", "screens").order("id").range(from, from + 999);
+    if (error) throw error;
+    for (const r of data) existing.set(r.meta.key, r);
+    if (data.length < 1000) break;
+  }
 }
 
 async function put(path, body, contentType) {

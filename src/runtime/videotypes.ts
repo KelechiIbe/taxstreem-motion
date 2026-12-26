@@ -158,7 +158,7 @@ export const VIDEO_TYPES: VideoType[] = [
     voice: "optional",
     music: "Minimal electronic, 110-120 BPM",
     structure: "\"Nigerian tax is an API call now\" · a request typed in a terminal or code window (ui terminal) · the JSON answer · what the builder ships · call to action (get a key).",
-    rules: "Developer portal screens are not in the library yet: use code, terminal and API-response visuals. Only claim what the claims list says the API does today.",
+    rules: "Mix Developer Portal screens from the library with code, terminal and API-response visuals. The calls and amounts on those screens are invented: never read them out as TaxStreem's own. Only claim what the claims list says the API does today.",
   },
   {
     id: "ugc",
@@ -214,8 +214,8 @@ export const AUDIENCE_BY_ID = new Map(AUDIENCES.map((a) => [a.id, a] as const));
 export const PRODUCTS: { id: string; label: string; screens: boolean }[] = [
   { id: "business", label: "TaxStreem Business", screens: true },
   { id: "partner", label: "Partner Portal", screens: true },
-  { id: "personal", label: "TaxStreem Personal", screens: false },
-  { id: "api", label: "API and developer portal", screens: false },
+  { id: "personal", label: "TaxStreem Personal", screens: true },
+  { id: "api", label: "API and developer portal", screens: true },
   { id: "all", label: "TaxStreem as a whole", screens: true },
 ];
 

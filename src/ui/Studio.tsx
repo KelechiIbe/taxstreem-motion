@@ -24,6 +24,7 @@ import { decodeFile, detectBeats } from "../lib/audio";
 import { TemplatePreview } from "./Templates";
 import { CastModal } from "./Cast";
 import { ScreensModal } from "./Screens";
+import { allRows } from "../runtime/pages";
 import { isScreen } from "../runtime/screens";
 import { mediaAsset } from "../lib/screens";
 
@@ -132,7 +133,7 @@ export function Studio({ projectId, me }: { projectId: string; me: Me }) {
   }, [projectId]);
   const loadMessages = useCallback(async () => setMessages(check(await sb.from("motion_messages").select("*").eq("project_id", projectId).order("id")) as MessageRow[]), [projectId]);
   const loadAssets = useCallback(async () => {
-    const rows = check(await sb.from("motion_assets").select("*").or(`project_id.eq.${projectId},project_id.is.null`).order("created_at")) as AssetRow[];
+    const rows = await allRows<AssetRow>((from, to) => sb.from("motion_assets").select("*").or(`project_id.eq.${projectId},project_id.is.null`).order("created_at").order("id").range(from, to));
     setAssets(rows);
     return rows;
   }, [projectId]);
