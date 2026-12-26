@@ -355,6 +355,32 @@ export const BLUEPRINTS: Blueprint[] = [
     transitions: "cut between talk scenes and cutaways (on a sentence start); push into the cta.",
     avoid: ["a presenter speaking as a customer or quoting results", "talk scenes longer than 9 seconds without a cutaway", "two presenters in one video", "removing the AI-generated tag"],
   },
+  {
+    id: "illustrated-story",
+    name: "Illustrated Story",
+    tagline: "A Nigerian business owner's story told like an animated short: one illustrated world, a camera that feels, a turning point, and the real product as the guide.",
+    inspiredBy: "animated short films and illustrated brand stories (Pixar's story spine, the hero-and-guide shape of StoryBrand, storybook parallax and ink transitions)",
+    bestFor: "Brand and campaign storytelling that makes people feel the problem and the relief: the owner who did VAT at midnight, the trader whose receipts lived in a shoebox, the accountant who got her weekends back. Reels, TikTok, LinkedIn and YouTube.",
+    length: [45, 75],
+    format: "9:16",
+    look: "editorial",
+    themes: "Illustrated beats fill the frame (their own light); the guide beat on light; the last line on dark.",
+    music: "Cinematic and warm, Afro-soul leaning (sparse piano, kora or guitar over soft pads), 80-95 BPM; it thins out at the low point, lifts at the turn and resolves on the last line.",
+    needs: "Nothing required. The studio draws 5-8 illustrations from the video's illustration bible (one art style, the same characters in every picture) with ElevenLabs, and uses the product screens library for the guide beat. The team's own illustrations or character art can replace any picture.",
+    beats: [
+      { label: "Ordinary world", seconds: "5-7", how: "story, beat open, camera reveal on the hero's face or hands, a chapter label with a time and place (\"Yaba, 11:48 pm\"), air dust or rain, a breathing light on the lamp or phone. The narration names the hero and one human detail that makes us care (what they built, who they do it for). No product, no problem yet." },
+      { label: "The sting", seconds: "6-10", how: "1-2 story scenes, beat sting, camera push on the object of the problem (the shoebox of receipts, the 21st circled on a calendar, the spreadsheet glowing at midnight); a prop scene (receipt, statement, sheet, chat, alert) where the real object tells it better. The narration says what it costs in human terms (sleep, Sunday with the children, the fear of a letter), never an invented penalty." },
+      { label: "The low point", seconds: "3-5", how: "story, frame letterbox, camera hold or fall, grade night: the quietest moment and the shortest line. The music thins out." },
+      { label: "The turn", seconds: "3-4", how: "story, beat turn (a soft swell), camera pull or rise, the light warming: the hero meets the guide (a friend's tip, their accountant, a message on the phone). One line (\"Then Bisi found *a better way*.\"). Transition ink into the product." },
+      { label: "The guide at work", seconds: "8-12", how: "flow on real library screens (iPhone or Android in 9:16, desktop in 16:9): the product doing the exact job the sting set up, each step causing a visible change, the owner approving. Captions say what each step achieves for the hero. Never an illustrated screen. Transition ink back into the story." },
+      { label: "Transformation", seconds: "5-7", how: "story, beat after, the same place and angle as the ordinary world, changed (daylight, a tidy desk, the family at the table): the visual callback that proves the change. Camera drift or pull; transition dissolve into it when time has passed." },
+      { label: "Last line", seconds: "3-4", how: "story, beat end, camera hold, with the line over the picture; or sentence, mode type, on theme dark. The line calls back a detail from the opening and lands the campaign idea (\"Manual has expired.\" when it's a campaign video)." },
+      { label: "Close", seconds: "3", how: "cta with the logo, a pill and taxstreem.com; transition mark." },
+    ],
+    moves: ["a directed camera on every illustration (reveal, push, pull, pan, rise) chosen for what the beat feels", "air that moves in depth (dust in lamplight, Lagos rain, embers, haze) so a still never freezes", "a breathing light on the lamp, the window or the phone", "letterbox bars for the low point", "ink bleeding from the story into the real product and back", "a slow dissolve when time passes", "the opening composition repeated, changed, at the end", "storybook lines landing word by word, only where the narration needs a partner"],
+    transitions: "dissolve between illustrated beats when time passes, cut on a hard sting, ink into and out of the product, mark into the close. Never the same explicit transition three times in a row.",
+    avoid: ["TaxStreem as the hero: the owner is the hero, TaxStreem is the guide", "illustrated or invented product screens: the guide beat is always real library screens", "a different art style or a different-looking character from one picture to the next", "real or named people, real brands, revenue-service logos or readable text inside illustrations", "invented results, savings, penalties or customers", "a storybook line on every scene: the narration carries the story", "mocking anyone, including the hero's old way of working", "more than 8 AI pictures"],
+  },
 ];
 
 export const BLUEPRINT_BY_ID = new Map(BLUEPRINTS.map((b) => [b.id, b]));

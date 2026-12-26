@@ -6,6 +6,7 @@ import { requireUser, download } from "./_lib/db";
 import { env } from "./_lib/http";
 import { getClaude, getKey, type ClaudeCred } from "./_lib/keys";
 import { BLUEPRINT_BY_ID, blueprintGuide, blueprintMenu } from "../../src/runtime/blueprints";
+import { cleanBible, storyPrompt } from "../../src/runtime/storybible";
 import { callTool, MODEL, type Block, type Msg } from "./_lib/claude";
 import { GENERATE_SYSTEM, PLAN_SYSTEM, PLAN_TOOL, REVIEW_SYSTEM, REVIEW_TOOL, SCRIPT_SYSTEM, SCRIPT_TOOL, UPDATE_TOOL } from "./_lib/prompts";
 import { AUDIENCE_BY_ID, VIDEO_TYPE_BY_ID, typeGuide, typeMenu, type Brief, type Plan } from "../../src/runtime/videotypes";
@@ -218,6 +219,12 @@ export default async (req: Request) => {
       // the answer is a whole spec, or edits to the current version (only the scenes that change)
       let draft = draftFrom(out.input, project.spec);
       if (draft) {
+        // an illustrated story keeps the bible from its script or plan even if the build left it out
+        const keepBible = (sp: VideoSpec) => {
+          const b = cleanBible(sp.story) ?? cleanBible(script?.story) ?? cleanBible(plan?.story);
+          if (b) sp.story = b;
+        };
+        keepBible(draft.spec);
         const aimed = await aimFlowSteps(db, draft.spec, assets);
         const fetched = await resolveMedia(db, draft.spec, project, target, (m) => update({ message: m }), cred);
         fetched.problems.push(...draft.problems, ...prepareTalkScenes(draft.spec, cast).problems);
@@ -245,6 +252,7 @@ export default async (req: Request) => {
           if (redraft) {
             out = { ...retry, input: { ...retry.input, reply: retry.input.reply || out.input.reply, title: retry.input.title ?? out.input.title } };
             draft = redraft;
+            keepBible(draft.spec);
             aimed.splice(0, aimed.length, ...(await aimFlowSteps(db, draft.spec, assets)));
             const again = await resolveMedia(db, draft.spec, project, target, (m) => update({ message: m }), cred);
             again.problems.push(...draft.problems, ...prepareTalkScenes(draft.spec, cast).problems);
@@ -665,7 +673,9 @@ async function resolveMedia(db: SupabaseClient, spec: VideoSpec, project: any, t
   if (sx && typeof sx === "object" && Array.isArray(sx.events)) for (const e of sx.events) if (e && typeof e.sound === "string" && /^sfx:/i.test(e.sound)) requests.push({ holder: e as any, key: "sound", value: e.sound });
   if (!requests.length) return { problems, notes, ids, added: 0 };
   let stockLeft = 6;
-  let genLeft = 3;
+  // an illustrated story is drawn from one bible, so it may ask for a picture per beat
+  const bible = cleanBible(spec?.story);
+  let genLeft = bible ? 8 : 3;
   let lottieLeft = 4;
   let clipLeft = 2;
   let sfxLeft = 3;
@@ -693,7 +703,7 @@ async function resolveMedia(db: SupabaseClient, spec: VideoSpec, project: any, t
         if (!elevenKey) throw new Error("no ElevenLabs key is set, so clips can't be generated");
         const [prompt, motion] = r.value.replace(/^genvideo:/i, "").split("||").map((x) => x.trim());
         await say("Generating a clip (two to four minutes)");
-        const clip = await generateVideo(elevenKey, { prompt, motion, aspect: project.format, seconds: 6 }, async (m) => void (await say(m)));
+        const clip = await generateVideo(elevenKey, { prompt: storyPrompt(prompt, bible), motion, aspect: project.format, seconds: 6 }, async (m) => void (await say(m)));
         const asset = await storeAsset(db, {
           projectId: target,
           kind: "video",
@@ -727,12 +737,12 @@ async function resolveMedia(db: SupabaseClient, spec: VideoSpec, project: any, t
         id = asset.id;
         notes.push(`Stock ${type} "${query}" from Pexels (${pick.credit}).`);
       } else {
-        if (genLeft-- <= 0) throw new Error("only 3 AI images are made per answer");
+        if (genLeft-- <= 0) throw new Error(`only ${bible ? 8 : 3} AI images are made per answer`);
         elevenKey ??= await getKey(db, "elevenlabs").catch(() => null);
         if (!elevenKey) throw new Error("no ElevenLabs key is set, so images can't be generated");
         const prompt = r.value.replace(/^generate:/i, "").trim();
-        await say("Generating an image");
-        const img = await generateImage(elevenKey, prompt, project.format, env("MOTION_IMAGE_MODEL") || undefined);
+        await say(bible ? "Illustrating a scene" : "Generating an image");
+        const img = await generateImage(elevenKey, storyPrompt(prompt, bible), project.format, env("MOTION_IMAGE_MODEL") || undefined);
         const asset = await storeAsset(db, { projectId: target, kind: "image", name: `AI image: ${prompt.slice(0, 60)}`, buf: img.buf, mime: img.mime, meta: { source: "elevenlabs", model: img.model, prompt } });
         id = asset.id;
         notes.push(`AI image: ${prompt.slice(0, 80)}.`);
@@ -796,6 +806,8 @@ function cleanScript(raw: any, format: Format, prev: Script | null): Script {
     music: raw?.music ? String(raw.music).slice(0, 300) : "",
     voiceDirection: raw?.voiceDirection ? String(raw.voiceDirection).slice(0, 300) : "",
     scenes,
+    // an illustrated story's bible survives a rewrite even if Claude leaves it out
+    ...((cleanBible(raw?.story) ?? prev?.story) ? { story: cleanBible(raw?.story) ?? prev?.story } : {}),
     notes: raw?.notes ? String(raw.notes).slice(0, 1000) : undefined,
   };
 }

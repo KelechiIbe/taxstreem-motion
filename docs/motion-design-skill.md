@@ -59,6 +59,11 @@ This is what the studio's Claude follows when it writes scripts and builds video
 | Aurora, beams, meteors, spotlight, lamp, grid glow, dots, ripple, stars (Aceternity, Magic UI backgrounds) | scene prop `backdrop`, with `backdropAt` and `backdropIntensity` |
 | Shimmer, scramble, highlighter, hand-drawn underline, gradient fill on the key words (Magic UI, Animate UI text effects) | scene prop `textFx` on scenes with `highlight` or `*accent*` words |
 | Small illustrated moments: a tick landing, confetti, a stamp (LottieFiles) | `lottie` scene, or scene prop `overlay` (behind the words unless `front: true`) |
+| An illustration filmed like a shot in an animated short: the camera reveals, pushes, pulls, pans or rises across it | `story` with `camera` (a preset or `{from, to}`) and `focus` |
+| Air moving in depth (dust in lamplight, rain, embers, fireflies, haze), a lamp or phone glow that breathes | `story` with `air` and `light` |
+| Cut-out layers sliding at their own depth (parallax) | `story` with `layers` (transparent PNGs, `depth` 0..1) |
+| Cinema bars for the low point; a storybook plate settling on the page | `story` with `frame: "letterbox"` or `"panel"` |
+| The next scene bleeding in like ink; a slow dissolve when time passes | transitions `ink`, `dissolve` |
 
 ### Creator Talk (`creator-talk`)
 
@@ -71,6 +76,28 @@ UGC presenter videos (Reels and TikTok, 20-45s, 9:16). One presenter from the ca
 - **Close (2.5-3s):** `cta`; the presenter's last line is the call to action.
 
 Talk scenes stay under 9 seconds before a cutaway; cuts land on sentence starts; captions in the bold style. The takes are lip-synced to the scene's stretch of the voice, so changing a talk scene's timing remakes its take. AI-made presenters speak for TaxStreem or act out obvious skits, never as customers (no first-person results, savings or praise); real people speak only as themselves. The AI-generated tag stays on every talk scene.
+
+### Illustrated Story (`illustrated-story`)
+
+A Nigerian business owner's story told like an animated short, from a brief as thin as one line. The planner writes the story and the illustration bible; the studio illustrates every beat from that bible with ElevenLabs, films each picture with the `story` scene and puts the real product in the middle as the guide. 45-75s, 9:16 (any format), look `editorial`, narration-led (Chinedu unless another voice is named), music cinematic and warm, Afro-soul leaning, 80-95 BPM.
+
+1. **Ordinary world (5-7s):** `story`, beat `open`, camera `reveal`, a chapter label with a time and place, air and a breathing light. The narration names the hero and one human detail. No product, no problem yet.
+2. **The sting (6-10s):** one or two `story` scenes, beat `sting`, camera `push` on the object of the problem; a `prop` scene where the real object tells it better. The cost in human terms (sleep, Sundays, fear), never an invented penalty.
+3. **The low point (3-5s):** `story`, `frame: "letterbox"`, camera `hold` or `fall`, grade `night`, the shortest line. The music thins.
+4. **The turn (3-4s):** `story`, beat `turn` (a soft swell), camera `pull` or `rise`, the light warming: the hero meets the guide. Transition `ink` into the product.
+5. **The guide at work (8-12s):** `flow` on real library screens doing the job the sting set up, the owner approving. Never an illustrated screen. Transition `ink` back.
+6. **Transformation (5-7s):** `story`, beat `after`, the opening place and angle, changed (the callback). `dissolve` into it when time has passed.
+7. **Last line (3-4s):** `story`, beat `end`, camera `hold`, or `sentence` mode `type` on dark: short, true, calling back the opening.
+8. **Close (3s):** `cta`; transition `mark`.
+
+The craft, in the order the studio applies it:
+
+- **Story first.** One named hero the viewer cares about within five seconds. The hero acts at the turn; TaxStreem is the guide, never the hero. Show, don't tell: every beat has one concrete image the illustrator can draw and the camera can find. Plant a detail early and pay it off at the end.
+- **The illustration bible.** One per video: `style` (medium, line, palette, light, texture) and each recurring character and place (name and look). It lives on the plan, the script and the spec (`story`), and `storyPrompt` in `src/runtime/storybible.ts` writes it into every `generate:` and `genvideo:` request, with the casting rule (every person Black and Nigerian) and no readable text. Prompts name characters and places by their bible names and describe only the shot. A story may ask for up to 8 pictures; reuse a picture with a different camera when a place repeats.
+- **Direct the feeling.** Camera by emotion: reveal opens a world, push builds tension, pull brings relief, rise gives hope, fall gives weight, hold is a quiet beat; never the same camera twice in a row. Shot sizes vary like a film (wide, medium, close). Air and light keep stills alive. Letterbox the low point, grade night late and warm at the change.
+- **Words are sparse.** Narration carries the story; a chapter label places us, a storybook line appears only where it adds something (the hero's name, the turn, the last line). Lines sit at the top when captions are on. `*word*` marks the accent, which is lifted toward white over pictures so it reads on night and sky alike.
+- **Sound follows the arc.** The music thins at the low point and lifts at the turn; the `turn` beat adds a swell, `ink` a brush stroke, `dissolve` a soft swish. At most three `sfx:` requests for the world (rain on a zinc roof, a generator humming, a market morning).
+- **Truth and casting.** The story is clearly a story: the hero never quotes savings or results as fact, only Live features appear on real screens, and nothing Coming is shown working. Every person is Black and Nigerian; places are recognisably Nigerian. Nigerian English, never Pidgin. ARCON approval goes in the plan's needs before any paid run.
 
 ### Sound: when it earns its place
 
