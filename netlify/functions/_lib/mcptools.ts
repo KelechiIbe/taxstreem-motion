@@ -25,6 +25,8 @@ The screen library: find_screens and get_screen read it. When the person asks to
 
 The cast: list_cast shows the presenters for UGC videos. To add one, upload the portrait (and any character sheet) with get_cast_upload_link, then add_presenter; update_presenter changes one or takes them out of the cast. Ask whether a new presenter is AI-made or a real person, and which voice they speak in, when the person hasn't said; a real person needs their consent recorded. Before taking anyone out, name the videos list_cast shows for them and get a clear yes.
 
+Voices: voiceovers and presenters use the voices in the studio's ElevenLabs account. To use a voice from ElevenLabs' Voice Library that isn't there yet, add it with add_voice (by voice id, with its name); a library voice id given to plan_video, add_presenter or update_presenter is added on first use too. Each added voice takes one of the ElevenLabs plan's custom voice slots.
+
 Rules: TaxStreem claims come from the studio's knowledge base; don't add claims, figures or customer names the plan doesn't have. Never license or download from Envato without the person's go-ahead for that video. Deleting videos and changing Settings stay in the studio.`;
 
 const KINDS = VIDEO_TYPES.map((t) => t.id) as [VideoTypeId, ...VideoTypeId[]];
@@ -328,8 +330,25 @@ export function registerTools(server: McpServer, ctx: Ctx) {
     const all: { id: string; name: string }[] = [...(out.library ?? []), ...(out.cast ?? [])];
     const w = want.trim().toLowerCase();
     const v = all.find((x) => x.id === want.trim()) ?? all.find((x) => x.name.toLowerCase() === w) ?? all.find((x) => x.name.toLowerCase().startsWith(w)) ?? all.find((x) => x.name.toLowerCase().includes(w));
-    if (!v) throw new Error(`No voice called "${want}" in the studio's ElevenLabs voices. Give its exact name or voice id (a library voice must be added to the ElevenLabs account first).`);
-    return { id: v.id, name: v.name };
+    if (v) return { id: v.id, name: v.name };
+    // a Voice Library id the account doesn't have yet: add it, the first time it's picked
+    if (/^[A-Za-z0-9]{20}$/.test(want.trim())) {
+      const added = await addVoice({ id: want.trim() });
+      return { id: added.id, name: added.name };
+    }
+    throw new Error(`No voice called "${want}" in the studio's ElevenLabs voices. Give its exact name, or its voice id from the Voice Library (add_voice adds a library voice).`);
+  }
+
+  /** Adds a voice from ElevenLabs' Voice Library to the studio's ElevenLabs account, through motion-voices. */
+  async function addVoice(want: { id?: string; name?: string }): Promise<{ id: string; name: string; added: boolean }> {
+    const res = await fetch(`${ctx.origin}/.netlify/functions/motion-voices`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${ctx.me.token}` },
+      body: JSON.stringify({ action: "add", ...want }),
+    });
+    const out: any = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || `Couldn't add the voice (${res.status}).`);
+    return out;
   }
 
   /** A presenter by id or name, retired ones included. */
@@ -417,6 +436,25 @@ export function registerTools(server: McpServer, ctx: Ctx) {
         ...(a.kind === "person" ? { consent: { statement: a.consent!.trim() } } : {}),
       });
       return text(`Added ${m.name} to the cast (${m.kind === "ai" ? "AI-made presenter" : "real person"}, voice ${voice.name}${a.character_sheet ? ", character sheet kept" : ""}). Id ${m.id}. They show in the studio's Cast window and in New video's presenter list, and plan_video takes their name as presenter.`);
+    }),
+  );
+
+  server.registerTool(
+    "add_voice",
+    {
+      title: "Add a voice",
+      description:
+        "Adds a voice from ElevenLabs' shared Voice Library to the studio's ElevenLabs account, so it can be picked for voiceovers (plan_video's voice) and presenters (add_presenter, update_presenter), and shows in the studio's voice picker. Give the voice id from the Voice Library, and its name to help the search. A voice already in the account is left as it is. Adding is free on ElevenLabs but takes one of the plan's custom voice slots, so add the voices the team asked for, not extras.",
+      inputSchema: {
+        voice_id: z.string().optional().describe("The voice's id in ElevenLabs' Voice Library (20 letters and digits)."),
+        name: z.string().optional().describe("The voice's name in the Voice Library, e.g. 'Ajusam'."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    run("add_voice", ctx, async ({ voice_id, name }: { voice_id?: string; name?: string }) => {
+      if (!voice_id?.trim() && !name?.trim()) return fail("Give the voice id, its name, or both.");
+      const v = await addVoice({ id: voice_id, name });
+      return text(v.added ? `Added ${v.name} (voice id ${v.id}) to the studio's ElevenLabs voices. It can be picked for voiceovers and presenters now.` : `${v.name} (voice id ${v.id}) is already in the studio's ElevenLabs voices.`);
     }),
   );
 

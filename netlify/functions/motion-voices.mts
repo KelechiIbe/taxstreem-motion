@@ -1,10 +1,19 @@
-// Voices for the voiceover picker: The Bridge's cast first, then the ElevenLabs library.
-import { handle, json } from "./_lib/http";
+// Voices for the voiceover picker: The Bridge's cast first, then the voices in the team's ElevenLabs account.
+// POST { action: "add", id?, name? } adds a voice from ElevenLabs' shared Voice Library to that account, so it
+// shows in the picker and presenters and voiceovers can use it (the connector's add_voice uses this).
+import { body, handle, HttpError, json } from "./_lib/http";
 import { requireUser } from "./_lib/db";
 import { getKey } from "./_lib/keys";
+import { accountVoices, addLibraryVoice } from "./_lib/audiogen";
 
 export default handle(async (req) => {
   const me = await requireUser(req);
+  if (req.method === "POST") {
+    const b = await body<{ action?: string; id?: string; name?: string }>(req);
+    if (b.action !== "add") throw new HttpError(400, "Unknown action.");
+    const key = await getKey(me.db, "elevenlabs");
+    return json(await addLibraryVoice(key, { id: b.id, name: b.name }));
+  }
   const { data: chars } = await me.db.from("characters").select("data");
   const cast = (chars ?? [])
     .map((r: any) => r.data)
@@ -14,9 +23,7 @@ export default handle(async (req) => {
   let note = "";
   try {
     const key = await getKey(me.db, "elevenlabs");
-    const res = await fetch("https://api.elevenlabs.io/v2/voices?page_size=100", { headers: { "xi-api-key": key } });
-    const out: any = await res.json();
-    library = (out.voices ?? []).map((v: any) => ({ id: v.voice_id, name: v.name, label: v.name, role: [v.labels?.accent, v.labels?.gender, v.labels?.use_case].filter(Boolean).join(" · "), preview: v.preview_url ?? "", source: "elevenlabs" }));
+    library = (await accountVoices(key)).map((v: any) => ({ id: v.voice_id, name: v.name, label: v.name, role: [v.labels?.accent, v.labels?.gender, v.labels?.use_case].filter(Boolean).join(" · "), preview: v.preview_url ?? "", source: "elevenlabs" }));
   } catch (e) {
     note = (e as Error).message;
   }

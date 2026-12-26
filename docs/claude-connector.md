@@ -26,6 +26,7 @@ Claude Code: `claude mcp add --transport http taxstreem-motion https://<studio>/
 | `add_presenter` | Adds a presenter (AI-made, or a real person with their consent) with a portrait, a voice and an optional character sheet, as the Cast window does. |
 | `update_presenter` | Changes a presenter's name, role, style, voice, portrait or character sheet, or takes them out of the cast or brings them back. |
 | `get_cast_upload_link` | A one-time upload link for a presenter's portrait or character sheet, for `add_presenter` or `update_presenter`. |
+| `add_voice` | Adds a voice from ElevenLabs' Voice Library to the studio's ElevenLabs account, so voiceovers and presenters can use it. |
 | `plan_video` | Creates a video from a brief and starts the plan (about a minute). |
 | `revise_plan` | Changes the plan in the person's words; a revised plan needs approving again. |
 | `get_video` | The plan, script, latest version, the task running now, Envato items still needed and the link. |
@@ -51,6 +52,10 @@ It can't delete videos or library screens, change Settings or export: deleting s
 ## Changing the cast
 
 `add_presenter` and `update_presenter` call `motion-cast` (actions `save` and `update`), the same function as the Cast window, as the signed-in team member. Pictures are uploaded with `get_cast_upload_link` to `media/motion/library/cast/uploads/` and moved into `media/motion/library/cast/` when saved: the portrait (what Creatify Aurora animates; 9:16, facing the camera) becomes the presenter's `portrait`, and a character sheet becomes a team-library image with `meta` `{ library: "cast", cast: <presenter id>, view: "sheet" }`, shown on the presenter's card. Voices are matched by name or id against the same list as the studio's voice picker (`motion-voices`). A real person needs a consent statement. Taking a presenter out sets `active` false, like the Cast window's Remove: videos keep their takes, and the row can be brought back.
+
+## Adding voices
+
+Voiceovers, presenters and the studio's voice picker use the voices in the team's ElevenLabs account (`motion-voices` lists them, every page). ElevenLabs only speaks a shared Voice Library voice through the API once it is in the account, so `add_voice` adds one: `motion-voices` with `{ action: "add", id, name }` (`addLibraryVoice` in `netlify/functions/_lib/audiogen.ts`) finds the voice in `/v1/shared-voices` (by name, then by id, matching the voice id exactly), and adds it with `/v1/voices/add/{owner}/{voice id}` under its library name. A voice already in the account is left alone. A library voice id given to `plan_video`, `add_presenter` or `update_presenter` (or named by a plan) is added the same way the first time it's picked. Adding is free on ElevenLabs but uses one of the plan's custom voice slots; when they run out, ElevenLabs refuses and the tool says so.
 
 ## How sign-in works
 

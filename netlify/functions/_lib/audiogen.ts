@@ -131,18 +131,83 @@ export async function composeMusic(db: SupabaseClient, key: string, o: { project
   return asset;
 }
 
-/** An ElevenLabs voice by id or by name (exact, then the start of the name), from the team's voices. */
+/** ElevenLabs voice ids are 20 letters and digits. */
+export const isVoiceId = (s: string) => /^[A-Za-z0-9]{20}$/.test(s.trim());
+
+/** The voices in the team's ElevenLabs account, as the studio's voice picker lists them (motion-voices). */
+export async function accountVoices(key: string): Promise<any[]> {
+  const all: any[] = [];
+  let token = "";
+  for (let i = 0; i < 5; i++) {
+    const res = await fetch(`https://api.elevenlabs.io/v2/voices?page_size=100${token ? `&next_page_token=${encodeURIComponent(token)}` : ""}`, { headers: { "xi-api-key": key } });
+    const out: any = await res.json().catch(() => ({}));
+    if (!res.ok) throw new HttpError(502, `ElevenLabs didn't list the account's voices (${res.status}).`);
+    all.push(...(out.voices ?? []));
+    if (!out.has_more || !out.next_page_token) break;
+    token = out.next_page_token;
+  }
+  return all;
+}
+
+/**
+ * Adds a voice from ElevenLabs' shared Voice Library to the team's ElevenLabs account (My Voices), so the voice
+ * picker, presenters and voiceovers can use it. Found by voice id (best) or exact name; a voice already in the
+ * account is returned as it is. Adding is free on ElevenLabs but takes one of the plan's custom voice slots.
+ */
+export async function addLibraryVoice(key: string, want: { id?: string; name?: string }): Promise<{ id: string; name: string; added: boolean }> {
+  const id = want.id?.trim() || "";
+  const name = want.name?.trim() || "";
+  if (!id && !name) throw new HttpError(400, "Give the voice's id or its name in the Voice Library.");
+  if (id && !isVoiceId(id)) throw new HttpError(400, `"${id}" isn't an ElevenLabs voice id (20 letters and digits).`);
+  const headers = { "xi-api-key": key };
+  const mine = await accountVoices(key);
+  const have = mine.find((v) => (id ? v.voice_id === id : String(v.name).trim().toLowerCase() === name.toLowerCase()));
+  if (have) return { id: have.voice_id, name: have.name, added: false };
+  // look it up in the shared library: by name first (the search matches names), then by the id itself
+  const found: any[] = [];
+  for (const q of [...new Set([name, id].filter(Boolean))]) {
+    for (let page = 0; page < 3; page++) {
+      const res = await fetch(`https://api.elevenlabs.io/v1/shared-voices?page_size=100&page=${page}&search=${encodeURIComponent(q)}`, { headers });
+      const out: any = await res.json().catch(() => ({}));
+      if (!res.ok) throw new HttpError(502, `ElevenLabs didn't search its Voice Library (${res.status}): ${out?.detail?.message ?? out?.detail ?? ""}`.trim());
+      const voices: any[] = out.voices ?? [];
+      found.push(...voices.filter((v) => (id ? v.voice_id === id : String(v.name).trim().toLowerCase() === name.toLowerCase())));
+      if (found.length || !out.has_more) break;
+    }
+    if (found.length) break;
+  }
+  const uniq = [...new Map(found.map((v) => [`${v.public_owner_id}/${v.voice_id}`, v])).values()];
+  if (!uniq.length) throw new HttpError(404, `No voice ${id ? `with id ${id}` : `called "${name}"`} in ElevenLabs' Voice Library.${id && !name ? " Give its name too, which helps the search find it." : ""}`);
+  if (uniq.length > 1) throw new HttpError(409, `More than one library voice is called "${name}": ${uniq.map((v) => `${v.name} (${v.voice_id})`).join(", ")}. Give the voice id.`);
+  const v = uniq[0];
+  const label = String(v.name || name || id).slice(0, 100);
+  const res = await fetch(`https://api.elevenlabs.io/v1/voices/add/${encodeURIComponent(v.public_owner_id)}/${encodeURIComponent(v.voice_id)}`, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ new_name: label }),
+  });
+  const out: any = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = out?.detail?.message ?? (typeof out?.detail === "string" ? out.detail : "");
+    throw new HttpError(res.status === 400 || res.status === 403 ? 400 : 502, `ElevenLabs didn't add ${label} to the account (${res.status})${msg ? `: ${msg}` : ""}. The plan may be out of custom voice slots.`);
+  }
+  return { id: out.voice_id || v.voice_id, name: label, added: true };
+}
+
+/** An ElevenLabs voice by id or by name (exact, then the start of the name), from the team's voices. A library voice id not yet in the account is added to it. */
 export async function findVoice(key: string, wanted: string): Promise<{ id: string; name: string } | null> {
   const w = wanted.trim();
   if (!w) return null;
   const headers = { "xi-api-key": key };
   try {
-    if (/^[A-Za-z0-9]{20}$/.test(w)) {
+    if (isVoiceId(w)) {
       const res = await fetch(`https://api.elevenlabs.io/v1/voices/${encodeURIComponent(w)}`, { headers });
       if (res.ok) {
         const v: any = await res.json();
         if (v?.voice_id) return { id: v.voice_id, name: v.name ?? w };
       }
+      const added = await addLibraryVoice(key, { id: w }).catch(() => null);
+      if (added) return { id: added.id, name: added.name };
     }
     const res = await fetch(`https://api.elevenlabs.io/v2/voices?page_size=50&search=${encodeURIComponent(w)}`, { headers });
     if (!res.ok) return null;
