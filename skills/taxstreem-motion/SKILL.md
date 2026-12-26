@@ -14,4 +14,8 @@ Use this when working in the taxstreem-motion repo to make or check a video with
 4. Look at the sheet. Check story, overlaps and cut-offs, phone-size legibility, brand and facts. Fix the spec and re-render until it's right. Never call a video finished without looking at rendered frames.
 5. Render the MP4: `node scripts/render.mjs spec.json --format 9:16 --asset ... --out video.mp4 [--audio mix.wav] [--words words.json]`.
 
+## Voices
+
+Voiceovers and presenters speak with ElevenLabs voices in the studio's account. The team's Nigerian voices to choose from: Chinedu (the default narrator), Fisayo, Ajusam, Uyi, Taiwo, Ministar, Akins, Gemnda, Olabisi and Ifeoma Odumodu, plus Counta Stella. Ada presents in Ajusam and Kola in Ministar by default. A Voice Library voice that isn't in the account yet is added with the connector's `add_voice` (or on first use when given by voice id).
+
 Never invent statistics, quotes or deadlines. TaxStreem is one word with a capital S.
