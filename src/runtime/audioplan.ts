@@ -57,6 +57,17 @@ export function mediaIds(spec: VideoSpec): Set<string> {
     if (p.overlay && typeof p.overlay === "object") add(p.overlay.lottie);
     // versus scenes: a picture or clip on each side
     for (const side of [p.left, p.right]) if (side && typeof side === "object") MEDIA_KEYS.forEach((k) => add(side[k]));
+    // pictures and cut-outs inside a sentence's line ({image:id}, {cutout:id})
+    for (const l of Array.isArray(p.lines) ? p.lines : [p.text]) {
+      const text = typeof l === "string" ? l : typeof l?.text === "string" ? l.text : "";
+      for (const m of text.matchAll(/\{(?:image|cutout):([^}]*)\}/g)) add(m[1].trim());
+    }
+    // Soft Launch templates: the depth cut-out, the hub's centre and bubbles, the prompt's icons (bare strings that
+    // aren't icon names are picture ids; icon names in the set are harmless, nothing by that id exists)
+    add(p.cutout);
+    if (p.center && typeof p.center === "object") add(p.center.image);
+    if (sc.type === "hub" || sc.type === "prompt") for (const key of ["items", "icons"]) if (Array.isArray(p[key])) p[key].forEach((it: any) => typeof it === "string" && add(it));
+    if (Array.isArray(p.icons)) p.icons.forEach((it: any) => it && typeof it === "object" && add(it.image));
   }
   return ids;
 }

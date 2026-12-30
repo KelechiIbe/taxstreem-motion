@@ -11,7 +11,7 @@ import type { Format, PaletteSpec, SceneSpec, Theme, VideoSpec } from "./types";
 const FORMATS: Format[] = ["9:16", "1:1", "16:9"];
 const THEMES: Theme[] = ["light", "dark", "blue"];
 const TEMPLATE_NAMES = new Set(CATALOG.map((c) => c.name));
-const UI_KINDS = ["button", "prompt", "notifications", "picker", "toggles", "payment", "chat", "status", "success"];
+const UI_KINDS = ["button", "prompt", "notifications", "picker", "choices", "slider", "toggles", "payment", "chat", "status", "success"];
 const HEX = /^#?[0-9a-f]{6}$/i;
 const icon = (v: unknown, fallback = "circle-check") => (ICON_NAMES.includes(String(v)) ? String(v) : fallback);
 
@@ -83,7 +83,10 @@ export function checkSpec(input: unknown, ctx: { imageIds: Set<string>; audioIds
       if (!props.lottie) errors.push(`Scene "${id}" (lottie) needs props.lottie: the id of a Lottie asset (or a lottie:<search words> request).`);
       else checkLottie(props.lottie, "props.lottie");
     }
-    if (props.overlay !== undefined) {
+    // media, split, kinetic and sentence scenes use overlay as their scrim ("dark" | "light" | "brand" | "none"); only
+    // an object is the scene-wide Lottie overlay
+    const scrimOverlay = typeof props.overlay === "string" && ["dark", "light", "brand", "none"].includes(props.overlay);
+    if (props.overlay !== undefined && !scrimOverlay) {
       if (!props.overlay || typeof props.overlay !== "object" || !props.overlay.lottie) {
         notes.push(`Scene "${id}": overlay needs {lottie, x?, y?, w?, at?}; removed.`);
         delete props.overlay;
@@ -161,6 +164,49 @@ export function checkSpec(input: unknown, ctx: { imageIds: Set<string>; audioIds
     if (type === "media" || type === "split") checkMedia(id, props.media ?? props.video ?? props.image, "props.media");
     if (type === "kinetic" && props.media) checkMedia(id, props.media, "props.media");
     if ((type === "sentence") && props.media) checkMedia(id, props.media, "props.media");
+    // pictures and cut-outs living inside a sentence's line
+    if (type === "sentence") {
+      const lines = Array.isArray(props.lines) ? props.lines : [props.text];
+      lines.forEach((l: any) => {
+        const text = typeof l === "string" ? l : String(l?.text ?? "");
+        for (const m of text.matchAll(/\{(image|cutout):([^}]*)\}/g)) checkMedia(id, m[2].trim(), `the {${m[1]}} in "${text.slice(0, 40)}"`);
+      });
+    }
+    // Soft Launch templates (launch.ts)
+    if (type === "depth") {
+      checkMedia(id, props.photo ?? props.media, "props.photo");
+      if (props.cutout) checkMedia(id, props.cutout, "props.cutout", false);
+      if (!String(props.text ?? "").trim()) errors.push(`Scene "${id}" (depth) needs props.text: the big words that pass behind the person.`);
+    }
+    if (type === "hub" || type === "prompt") {
+      const key = type === "hub" ? "items" : "icons";
+      if (Array.isArray(props[key])) {
+        props[key] = props[key].slice(0, type === "hub" ? 12 : 8).map((it: any) => {
+          if (it && typeof it === "object" && it.image) {
+            checkMedia(id, it.image, `${key} image`);
+            return it;
+          }
+          if (typeof it === "string") {
+            // a bare string is an icon name, or else the id of a picture
+            if (ICON_NAMES.includes(it)) return it;
+            checkMedia(id, it, `${key} image`);
+            return it;
+          }
+          return { ...it, icon: icon(it?.icon, "sparkles") };
+        });
+      }
+      if (type === "hub" && props.center?.image) checkMedia(id, props.center.image, "props.center.image");
+      if (type === "hub" && props.center?.icon) props.center = { ...props.center, icon: icon(props.center.icon, "sparkles") };
+      if (type === "prompt" && !String(props.text ?? "").trim()) errors.push(`Scene "${id}" (prompt) needs props.text: the line that gets typed.`);
+    }
+    if (type === "select" && !String(props.label ?? "").trim()) errors.push(`Scene "${id}" (select) needs props.label.`);
+    if (type === "agents") {
+      const scr = Array.isArray(props.screens) ? props.screens.slice(0, 3) : [];
+      if (!scr.length) errors.push(`Scene "${id}" (agents) needs props.screens: 1-3 library screen ids.`);
+      scr.forEach((v: any, k: number) => checkMedia(id, v, `screens[${k}]`));
+      props.screens = scr;
+    }
+    if (type === "media" && Array.isArray(props.tags)) props.tags = props.tags.slice(0, 3).map((x: any) => (typeof x === "string" ? x : x && typeof x === "object" ? { ...x, ...(x.icon ? { icon: icon(x.icon, "sparkles") } : {}) } : String(x)));
     if (type === "doc" && props.image) checkMedia(id, props.image, "props.image", false);
     if (type === "hero" && (props.image ?? props.media)) checkMedia(id, props.image ?? props.media, "props.image", false);
     if (type === "wall" && Array.isArray(props.items)) props.items.forEach((it: any, k: number) => checkMedia(id, typeof it === "string" ? it : it?.media ?? it?.image, `items[${k}]`, false));

@@ -700,6 +700,36 @@ export function mark(ctx: Ctx, x: number, y: number, h: number, color: string, a
 }
 export const markWidth = (h: number) => (MARK.w * h) / MARK.h;
 
+/** The mark traced on as an outline (k 0 → 1), filling in over the last third: a hand-drawn logo reveal. */
+export function markDraw(ctx: Ctx, x: number, y: number, h: number, color: string, k: number, lineW: number) {
+  markPaths ??= (MARK.parts as string[]).map((d) => new Path2D(d));
+  if (k <= 0) return;
+  const s = h / MARK.h;
+  // an upper bound on each outline's length in path units; dashing past the end is harmless
+  const L = (MARK.w + MARK.h) * 3;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.lineWidth = lineW / s;
+  ctx.strokeStyle = color;
+  markPaths.forEach((path, i) => {
+    const kk = clamp((k - i * 0.12) / 0.75);
+    if (kk <= 0) return;
+    ctx.setLineDash([L * kk, L]);
+    ctx.stroke(path);
+  });
+  ctx.setLineDash([]);
+  const f = clamp((k - 0.62) / 0.38);
+  if (f > 0) {
+    ctx.globalAlpha *= f;
+    ctx.fillStyle = color;
+    markPaths.forEach((path) => ctx.fill(path));
+  }
+  ctx.restore();
+}
+
 /** Pill button ("Start now ›"). Returns its width. */
 export function pill(ctx: Ctx, x: number, y: number, h: number, label: string, fill: string, fg: string, opts: { chevron?: boolean; align?: "left" | "center"; glow?: boolean; u?: number; outline?: boolean; scale?: number } = {}): number {
   const size = h * 0.4;
@@ -857,6 +887,45 @@ export interface BgOpts {
   kind?: BgKind;
 }
 
+// dot-matrix specks: small square dots in scattered rectangular clusters, drifting slowly, quieter in the middle
+const speckCache = new Map<string, OffscreenCanvas>();
+export function pixelSpecks(ctx: Ctx, s: Stage, t: number, seed: number, color: string, k = 1) {
+  const { W, H, u } = s;
+  const key = `${W}x${H}|${seed}|${color}`;
+  let layer = speckCache.get(key);
+  if (!layer) {
+    const pad = 80 * u;
+    layer = new OffscreenCanvas(Math.ceil(W + pad * 2), Math.ceil(H + pad * 2));
+    const g = layer.getContext("2d")!;
+    const r = rng(1009 + seed * 31);
+    const step = 9 * u;
+    const dot = Math.max(1, 2.6 * u);
+    const n = Math.round((W * H) / (150 * 150 * u * u));
+    for (let i = 0; i < n; i++) {
+      const cw = Math.round(2 + r() * 9);
+      const ch = Math.round(1 + r() * 5);
+      const x0 = r() * layer.width;
+      const y0 = r() * layer.height;
+      const dense = 0.25 + r() * 0.55;
+      // keep the middle (where the words sit) calmer
+      const mx = (x0 - layer.width / 2) / (layer.width / 2);
+      const my = (y0 - layer.height / 2) / (layer.height / 2);
+      const calm = clamp(Math.hypot(mx * 1.1, my * 1.6), 0.35, 1);
+      g.fillStyle = alpha(color, (0.1 + r() * 0.12) * calm);
+      for (let a = 0; a < cw; a++) for (let b = 0; b < ch; b++) if (r() < dense) g.fillRect(x0 + a * step, y0 + b * step, dot, dot);
+    }
+    if (speckCache.size > 24) speckCache.clear();
+    speckCache.set(key, layer);
+  }
+  const pad = (layer.width - W) / 2;
+  const dx = -pad + Math.sin(t * 0.11 + seed) * pad * 0.55 - ((t * 3 * u) % (pad * 0.4));
+  const dy = -pad + Math.cos(t * 0.09 + seed) * pad * 0.45;
+  ctx.save();
+  ctx.globalAlpha *= k;
+  ctx.drawImage(layer, dx, dy);
+  ctx.restore();
+}
+
 function blob(ctx: Ctx, x: number, y: number, r: number, color: string, a: number) {
   if (a <= 0) return;
   const g = ctx.createRadialGradient(x, y, 0, x, y, r);
@@ -948,6 +1017,18 @@ export function background(ctx: Ctx, s: Stage, theme: Theme, o: BgOpts) {
       ctx.fillRect(0, 0, W, H);
       if (pattern) drawBand(ctx, s, "#FFFFFF", 0.16, t);
       drawGrain(ctx, s, t, 0.09 * grain);
+      break;
+    }
+    case "launch": {
+      // a pale white-to-blue ground, lighter at the top, with drifting dot-matrix specks (Soft Launch)
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      const tint = A.brand ? BRAND.primary : c.primary;
+      g.addColorStop(0, mix(tint, "#F6F7FC", 0.965));
+      g.addColorStop(0.55, mix(tint, "#EEF1FA", 0.93));
+      g.addColorStop(1, mix(tint, "#E6EAF7", 0.86));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      if (pattern) pixelSpecks(ctx, s, t, seed, theme === "light" ? c.ink : "#FFFFFF", 1);
       break;
     }
     case "grid": {

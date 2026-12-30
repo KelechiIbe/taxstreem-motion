@@ -1,0 +1,607 @@
+{
+ "version": 1,
+ "title": "Soft Launch sample",
+ "format": "16:9",
+ "look": "launch",
+ "assets": {
+  "l-portrait": "/templates/img/launch-portrait.jpg",
+  "l-portrait-cut": "/templates/img/launch-portrait-cut.png",
+  "l-receipt": "/templates/img/launch-receipt.png",
+  "l-shop": "/templates/img/shop.jpg",
+  "l-pharmacy": "/templates/img/pharmacy.jpg",
+  "dash": "/templates/dashboard.png",
+  "mobile": "/templates/mobile.png"
+ },
+ "scenes": [
+  {
+   "id": "hello",
+   "type": "sentence",
+   "duration": 1.92,
+   "transition": "cut",
+   "props": {
+    "mode": "build",
+    "settle": true,
+    "size": "m",
+    "lines": [
+     "Meet {logo} *TaxStreem*"
+    ]
+   }
+  },
+  {
+   "id": "intro",
+   "type": "sentence",
+   "duration": 1.44,
+   "transition": "blur",
+   "props": {
+    "mode": "dolly",
+    "size": "l",
+    "lines": [
+     "Introducing"
+    ]
+   }
+  },
+  {
+   "id": "promise",
+   "type": "sentence",
+   "duration": 2.4,
+   "transition": "blur",
+   "props": {
+    "mode": "build",
+    "size": "m",
+    "frame": true,
+    "cursor": true,
+    "lines": [
+     "Ask a tax question, get an ~answer~"
+    ]
+   }
+  },
+  {
+   "id": "hub",
+   "type": "hub",
+   "duration": 2.88,
+   "transition": "blur",
+   "props": {
+    "items": [
+     "landmark",
+     "receipt",
+     "percent",
+     "calendar-clock",
+     "file-check",
+     "store",
+     "book-open"
+    ],
+    "bubbles": [
+     {
+      "text": "Reading your bank lines",
+      "style": "light",
+      "at": 0.7
+     },
+     {
+      "text": "File it please",
+      "at": 1.5
+     }
+    ]
+   }
+  },
+  {
+   "id": "done",
+   "type": "sentence",
+   "duration": 1.44,
+   "transition": "blur",
+   "props": {
+    "mode": "build",
+    "settle": true,
+    "size": "m",
+    "lines": [
+     "{dot} Get things done."
+    ]
+   }
+  },
+  {
+   "id": "world",
+   "type": "media",
+   "duration": 2.4,
+   "transition": "blur",
+   "props": {
+    "media": "l-shop",
+    "defocus": true,
+    "overlay": "none",
+    "motion": "in",
+    "tagsAt": {
+     "x": 0.28,
+     "y": 0.62
+    },
+    "tags": [
+     {
+      "text": "Reading the receipt",
+      "icon": "receipt",
+      "at": 0.35
+     },
+     {
+      "text": "Matching the bank line",
+      "icon": "landmark",
+      "at": 0.95
+     }
+    ]
+   }
+  },
+  {
+   "id": "steps",
+   "type": "sentence",
+   "duration": 2.4,
+   "transition": "blur",
+   "props": {
+    "mode": "build",
+    "size": "m",
+    "settle": true,
+    "lines": [
+     "TaxStreem breaks it into {cutout:l-receipt} clear *steps*"
+    ]
+   }
+  },
+  {
+   "id": "agents",
+   "type": "agents",
+   "duration": 2.88,
+   "transition": "blur",
+   "props": {
+    "screens": [
+     "dash",
+     "mobile"
+    ],
+    "agents": [
+     "Books agent",
+     "Filing agent"
+    ],
+    "title": "Your books and returns, at work"
+   }
+  },
+  {
+   "id": "type",
+   "type": "prompt",
+   "duration": 2.88,
+   "transition": "caret",
+   "props": {
+    "text": "Work out my VAT for June",
+    "big": 1,
+    "icons": [
+     "landmark",
+     "receipt",
+     "percent",
+     "file-check",
+     "calendar-clock"
+    ]
+   }
+  },
+  {
+   "id": "connect",
+   "type": "select",
+   "duration": 2.4,
+   "transition": "blur",
+   "props": {
+    "label": "Link your bank",
+    "to": "VAT worked out"
+   }
+  },
+  {
+   "id": "depth",
+   "type": "depth",
+   "duration": 3.36,
+   "transition": "blur",
+   "props": {
+    "photo": "l-portrait",
+    "cutout": "l-portrait-cut",
+    "focus": {
+     "x": 0.5,
+     "y": 0.35
+    },
+    "text": "Manage everyday",
+    "headline": "Manage everyday {icon} tax for you",
+    "icon": "receipt"
+   }
+  },
+  {
+   "id": "choose",
+   "type": "ui",
+   "duration": 2.4,
+   "transition": "blur",
+   "props": {
+    "kind": "choices",
+    "heading": "Remind me",
+    "items": [
+     "7 days before",
+     "3 days before",
+     "1 day before",
+     "On the day"
+    ],
+    "selected": 1,
+    "cta": "Save reminders"
+   }
+  },
+  {
+   "id": "dial",
+   "type": "ui",
+   "duration": 2.4,
+   "transition": "blur",
+   "props": {
+    "kind": "slider",
+    "heading": "Sales this month",
+    "prefix": "₦",
+    "min": 0,
+    "max": 5000000,
+    "from": 600000,
+    "to": 2400000,
+    "chips": [
+     "POS",
+     "Transfers",
+     "Cash"
+    ],
+    "note": "VAT worked out as you sell",
+    "done": true
+   }
+  },
+  {
+   "id": "caption",
+   "type": "media",
+   "duration": 2.4,
+   "transition": "blur",
+   "props": {
+    "media": "l-pharmacy",
+    "defocus": true,
+    "overlay": "none",
+    "motion": "in",
+    "focus": {
+     "x": 0.5,
+     "y": 0.4
+    },
+    "caption": {
+     "label": "Filing plan",
+     "icon": "calendar-clock",
+     "text": "getting your VAT ready"
+    }
+   }
+  },
+  {
+   "id": "safeguard",
+   "type": "sentence",
+   "duration": 1.92,
+   "transition": "blur",
+   "props": {
+    "mode": "build",
+    "size": "m",
+    "backdrop": "code",
+    "lines": [
+     "You approve *every* return"
+    ]
+   }
+  },
+  {
+   "id": "control",
+   "type": "sentence",
+   "duration": 2.4,
+   "transition": "blur",
+   "props": {
+    "mode": "build",
+    "size": "m",
+    "settle": true,
+    "glyphs": true,
+    "lines": [
+     "You stay in *control*"
+    ]
+   }
+  },
+  {
+   "id": "close",
+   "type": "logo",
+   "duration": 3.36,
+   "transition": "blur",
+   "props": {
+    "mode": "draw",
+    "tagline": "Make taxes clearer for everyone.",
+    "outro": "black"
+   }
+  }
+ ],
+ "library": {
+  "assets": {
+   "business/desktop/business-vat": "business/desktop/business-vat",
+   "business/desktop/business-till": "business/desktop/business-till"
+  },
+  "spec": {
+   "version": 1,
+   "title": "Soft Launch sample",
+   "format": "16:9",
+   "look": "launch",
+   "scenes": [
+    {
+     "id": "hello",
+     "type": "sentence",
+     "duration": 1.92,
+     "transition": "cut",
+     "props": {
+      "mode": "build",
+      "settle": true,
+      "size": "m",
+      "lines": [
+       "Meet {logo} *TaxStreem*"
+      ]
+     }
+    },
+    {
+     "id": "intro",
+     "type": "sentence",
+     "duration": 1.44,
+     "transition": "blur",
+     "props": {
+      "mode": "dolly",
+      "size": "l",
+      "lines": [
+       "Introducing"
+      ]
+     }
+    },
+    {
+     "id": "promise",
+     "type": "sentence",
+     "duration": 2.4,
+     "transition": "blur",
+     "props": {
+      "mode": "build",
+      "size": "m",
+      "frame": true,
+      "cursor": true,
+      "lines": [
+       "Ask a tax question, get an ~answer~"
+      ]
+     }
+    },
+    {
+     "id": "hub",
+     "type": "hub",
+     "duration": 2.88,
+     "transition": "blur",
+     "props": {
+      "items": [
+       "landmark",
+       "receipt",
+       "percent",
+       "calendar-clock",
+       "file-check",
+       "store",
+       "book-open"
+      ],
+      "bubbles": [
+       {
+        "text": "Reading your bank lines",
+        "style": "light",
+        "at": 0.7
+       },
+       {
+        "text": "File it please",
+        "at": 1.5
+       }
+      ]
+     }
+    },
+    {
+     "id": "done",
+     "type": "sentence",
+     "duration": 1.44,
+     "transition": "blur",
+     "props": {
+      "mode": "build",
+      "settle": true,
+      "size": "m",
+      "lines": [
+       "{dot} Get things done."
+      ]
+     }
+    },
+    {
+     "id": "world",
+     "type": "media",
+     "duration": 2.4,
+     "transition": "blur",
+     "props": {
+      "media": "l-shop",
+      "defocus": true,
+      "overlay": "none",
+      "motion": "in",
+      "tagsAt": {
+       "x": 0.28,
+       "y": 0.62
+      },
+      "tags": [
+       {
+        "text": "Reading the receipt",
+        "icon": "receipt",
+        "at": 0.35
+       },
+       {
+        "text": "Matching the bank line",
+        "icon": "landmark",
+        "at": 0.95
+       }
+      ]
+     }
+    },
+    {
+     "id": "steps",
+     "type": "sentence",
+     "duration": 2.4,
+     "transition": "blur",
+     "props": {
+      "mode": "build",
+      "size": "m",
+      "settle": true,
+      "lines": [
+       "TaxStreem breaks it into {cutout:l-receipt} clear *steps*"
+      ]
+     }
+    },
+    {
+     "id": "agents",
+     "type": "agents",
+     "duration": 2.88,
+     "transition": "blur",
+     "props": {
+      "screens": [
+       "business/desktop/business-vat",
+       "business/desktop/business-till"
+      ],
+      "agents": [
+       "Books agent",
+       "Filing agent"
+      ],
+      "title": "Your books and returns, at work"
+     }
+    },
+    {
+     "id": "type",
+     "type": "prompt",
+     "duration": 2.88,
+     "transition": "caret",
+     "props": {
+      "text": "Work out my VAT for June",
+      "big": 1,
+      "icons": [
+       "landmark",
+       "receipt",
+       "percent",
+       "file-check",
+       "calendar-clock"
+      ]
+     }
+    },
+    {
+     "id": "connect",
+     "type": "select",
+     "duration": 2.4,
+     "transition": "blur",
+     "props": {
+      "label": "Link your bank",
+      "to": "VAT worked out"
+     }
+    },
+    {
+     "id": "depth",
+     "type": "depth",
+     "duration": 3.36,
+     "transition": "blur",
+     "props": {
+      "photo": "l-portrait",
+      "cutout": "l-portrait-cut",
+      "focus": {
+       "x": 0.5,
+       "y": 0.35
+      },
+      "text": "Manage everyday",
+      "headline": "Manage everyday {icon} tax for you",
+      "icon": "receipt"
+     }
+    },
+    {
+     "id": "choose",
+     "type": "ui",
+     "duration": 2.4,
+     "transition": "blur",
+     "props": {
+      "kind": "choices",
+      "heading": "Remind me",
+      "items": [
+       "7 days before",
+       "3 days before",
+       "1 day before",
+       "On the day"
+      ],
+      "selected": 1,
+      "cta": "Save reminders"
+     }
+    },
+    {
+     "id": "dial",
+     "type": "ui",
+     "duration": 2.4,
+     "transition": "blur",
+     "props": {
+      "kind": "slider",
+      "heading": "Sales this month",
+      "prefix": "₦",
+      "min": 0,
+      "max": 5000000,
+      "from": 600000,
+      "to": 2400000,
+      "chips": [
+       "POS",
+       "Transfers",
+       "Cash"
+      ],
+      "note": "VAT worked out as you sell",
+      "done": true
+     }
+    },
+    {
+     "id": "caption",
+     "type": "media",
+     "duration": 2.4,
+     "transition": "blur",
+     "props": {
+      "media": "l-pharmacy",
+      "defocus": true,
+      "overlay": "none",
+      "motion": "in",
+      "focus": {
+       "x": 0.5,
+       "y": 0.4
+      },
+      "caption": {
+       "label": "Filing plan",
+       "icon": "calendar-clock",
+       "text": "getting your VAT ready"
+      }
+     }
+    },
+    {
+     "id": "safeguard",
+     "type": "sentence",
+     "duration": 1.92,
+     "transition": "blur",
+     "props": {
+      "mode": "build",
+      "size": "m",
+      "backdrop": "code",
+      "lines": [
+       "You approve *every* return"
+      ]
+     }
+    },
+    {
+     "id": "control",
+     "type": "sentence",
+     "duration": 2.4,
+     "transition": "blur",
+     "props": {
+      "mode": "build",
+      "size": "m",
+      "settle": true,
+      "glyphs": true,
+      "lines": [
+       "You stay in *control*"
+      ]
+     }
+    },
+    {
+     "id": "close",
+     "type": "logo",
+     "duration": 3.36,
+     "transition": "blur",
+     "props": {
+      "mode": "draw",
+      "tagline": "Make taxes clearer for everyone.",
+      "outro": "black"
+     }
+    }
+   ]
+  }
+ }
+}

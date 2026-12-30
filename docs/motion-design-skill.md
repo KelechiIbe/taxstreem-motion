@@ -64,6 +64,21 @@ This is what the studio's Claude follows when it writes scripts and builds video
 | Cut-out layers sliding at their own depth (parallax) | `story` with `layers` (transparent PNGs, `depth` 0..1) |
 | Cinema bars for the low point; a storybook plate settling on the page | `story` with `frame: "letterbox"` or `"panel"` |
 | The next scene bleeding in like ink; a slow dissolve when time passes | transitions `ink`, `dissolve` |
+| Words blur in, accent lands blue then settles to ink (Muse by Meta) | `sentence` mode `build`, `settle: true`, look `launch` |
+| One word flickers between script italic and sans (Muse by Meta) | `sentence`, `~answer~` |
+| A dot shrinks into place and leads the line (Muse by Meta) | `sentence`, `{dot} Get things done.` |
+| A cut-out object sits in the line like a word (Muse by Meta) | `sentence`, `{cutout:<transparent png id>}` |
+| Selection corner dots and an ink cursor in a tilted square round a line (Muse by Meta) | `sentence` `frame: true`, `cursor: true` |
+| Code glyphs sweep an arc round a line (Muse by Meta) | `sentence` `glyphs: true` |
+| Giant typed word shrinks into a prompt bar, icons burst from send (Muse by Meta) | `prompt` (`text`, `big`, `icons`); transition `caret` into it |
+| Assistant at the centre of app bubbles, chat pills, progress ring (Muse by Meta) | `hub` (`center`, `items`, `bubbles`, `progress`, `cursor`) |
+| Labelled agent cursors over floating screens (Muse by Meta) | `agents` (`screens`, `agents`) |
+| Selection handles, a dragged connector to a second element (Muse by Meta) | `select` (`label`, `to`) |
+| Giant words behind a person, settling into a top line (Muse by Meta) | `depth` (`photo`, `cutout`, `text`, `headline` with `{icon}`) |
+| Hand presses a 2x2 time grid; a range slider drags while the value counts (Muse by Meta) | `ui` kind `choices`; `ui` kind `slider` |
+| Glass tags with crosshair guides, typed captions in corner dots over defocused footage (Muse by Meta) | `media` `tags`, `caption`, `defocus: true` |
+| Defocus from one beat into the next, on the music (Muse by Meta) | transition `blur` |
+| Logo traced on, then a fade through grey to black (Muse by Meta) | `logo` `mode: "draw"`, `outro: "black"` |
 
 ### Creator Talk (`creator-talk`)
 
@@ -277,6 +292,30 @@ The calendar flips to the real due date, the alert arrives, and the return is wo
 
 Avoid: dates that aren't statutory; penalty figures without a source; fear as the whole message (end on relief).
 
+### Soft Launch (`soft-launch`)
+
+A launch film cut on the beat: lavender-white light with drifting pixel specks, words blurring in one by one, a prompt bar that types itself, the product at the centre of your apps, depth type behind a person, and a hand-drawn logo to close. Modelled on an AI-assistant launch film (Muse by Meta, 34s, 125 BPM, about 20 micro-scenes, no voiceover). Best for: announcing TaxStreem or a live feature as a calm, premium product film. 28-42s, 16:9, look `launch`. Light all the way; footage full-bleed; the only dark is the final fade. Music-led at about 125 BPM: every scene lasts a whole number of beats (0.48s each: 1.44, 1.92, 2.4, 2.88, 3.36), a soft sub `boom` (an `audio.sfx` event) on the first reveal, UI foley under the music. Needs: one photo of a person on a plain backdrop (plus its background-removed copy for crisp depth), 2-3 photos or clips of real Nigerian businesses, 1-3 library screens. Every person is Black.
+
+1. **Hello** (1.9s): `sentence` build, `settle`, "Meet {logo} *TaxStreem*"; transition cut.
+2. **Introducing** (1.4s): `sentence` dolly, one word.
+3. **The promise** (2.4s): `sentence` with `frame` and `cursor`, the word that matters in `~tildes~`.
+4. **At the centre** (2.9-3.4s): `hub` with icon bubbles and two chat pills.
+5. **Get things done** (1.4s): `sentence`, `{dot} Get things done.`
+6. **In the real world** (2.4s): `media`, `defocus`, two glass `tags` placed off faces (`tagsAt`).
+7. **Break it down** (2.4s): `sentence` with a `{cutout:…}` object.
+8. **Agents at work** (2.9s): `agents` on real library screens.
+9. **Type it** (2.9s): `prompt`; transition `caret`.
+10. **Connect** (2.4s): `select`, "Link your bank" → "VAT worked out".
+11. **Depth** (3.4s): `depth`, "Manage everyday" → "Manage everyday {icon} tax for you".
+12. **Choose** (2.4s): `ui` `choices` (reminder timing).
+13. **Dial it** (2.4s): `ui` `slider` (a naira value counting).
+14. **Caption** (2.4s): `media`, `defocus`, `caption` {label, icon, text}.
+15. **Safeguard** (1.9s): `sentence` over backdrop `code`.
+16. **Control** (2.4s): `sentence` with `glyphs`.
+17. **Close** (2.9s): `logo` `mode: "draw"`, tagline, `outro: "black"`.
+
+Transitions: `blur` between almost every beat, `caret` into the typing beat, cut only for the opener. Avoid: dark scenes before the end, voiceover over the fast middle, scenes off the beat grid, third-party logos in bubbles or prompts (icons instead), features that aren't live. The sample at `public/templates/soft-launch.json` renders with its pictures in `public/templates/img/launch-*`.
+
 ## Product journeys (flow): rules and numbers
 
 - **Build, then act.** When the screen itself is part of the message (a dashboard, a return, a list), open with `assemble` at 0.5-0.8s: the parts rise in reading order over about 1.5s while the side bar and top bar wait, and any figure that will roll rides inside its card. Leave 1.6s before the first action.
@@ -406,6 +445,23 @@ Pacing (hard cuts / avg shot): v01 28/2.7s, v02 8/9.1s, v03 11/4.4s, v04 21/3.9s
 - Drag to reorder: list rows lift and swap places; a light/dark toggle flips the whole UI's theme.
 - Bank cards fan out in 3D; single-word captions ("Intuitive", "Enjoyable") beside the phone; grid of screens with avatar bubbles popping on top.
 - Ends: App Store style page, then the logo mark draws as concentric arcs, wordmark and tagline.
+
+
+### v12 Muse by Meta (34s) - "AI assistant soft launch"
+- 125 BPM (a beat every 0.48s), about 20 micro-scenes, every cut on a beat; music plus UI foley (clicks, a sub boom at 1.4-2.3s), no voice.
+- Ground: a lavender-white vertical gradient with dot-matrix pixel clusters drifting slowly, calmer in the middle where type sits. Black Manrope-like type with one blue accent.
+- Words blur in one at a time and the line re-centres; the accent lands blue and settles to ink. "Introducing" lands big, shrinks, splits and UI cards fly through.
+- Selection corner dots round a line and a cursor in a small tilted square; the key word ("answer") flickers between a script italic and the sans.
+- Hub: an avatar at the centre with a glow, app bubbles on thin curved lines, a shimmering "Analysing cart" pill and a blue "Book it please!" pill.
+- A black dot shrinks and leads "Get things done."; inline 3D cut-out objects sit in "into actionable [objects] steps".
+- Footage with dark glass pills, crosshair markers and guide lines; later a small white tag; a typed caption ("Trip plan" / "planning your next trip") inside corner dots.
+- Labelled agent cursors ("agent 1/2/3") over floating wireframe UI.
+- A tall gradient caret bar wipes in; the giant typed "Wor|" shrinks into a prompt bar "Work across all apps" and app icons burst from the send button.
+- A "Browse the web" box with selection handles, a connector arrow and a hand drag.
+- Giant "Manage everyday" passes behind a person (depth), then shrinks to a top line "Manage everyday [icon] task for you".
+- A 2x2 time picker pressed by a hand; a range slider ("Shopping cart limit set") with the value counting.
+- An orbit network round a centre photo with a progress ring and a labelled cursor; "built in safeguard" over blurred code; "{[( You stay in control )]}" with glyphs arcing.
+- Ends: the logo draws on as a squiggle, then the frame fades to grey and black.
 
 ### Close-up timing (frame strips)
 - v02 words: each phrase lands big (~1.4x) and keeps shrinking slowly while it's on screen (a slow dolly-out); the next phrase blurs in from the right with motion blur. Accent words are the brand colour; tiny 4-point sparkles twinkle near them. ~0.6-0.9s per phrase.

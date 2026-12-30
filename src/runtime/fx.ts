@@ -119,6 +119,13 @@ export function backdrop(ctx: Ctx, s: Stage, theme: Theme, kind: string, o: Back
     case "ripple":
       ripple(ctx, s, theme, o, k);
       break;
+    case "pixels":
+      // dot-matrix specks drifting (the Soft Launch texture) on any ground
+      D.pixelSpecks(ctx, s, o.t, o.seed % 7, isLight(theme) ? ramp().ink : "#FFFFFF", k * clamp(o.t / 0.4));
+      break;
+    case "code":
+      code(ctx, s, theme, o, k);
+      break;
     case "stars":
       stars(ctx, s, theme, o, k);
       break;
@@ -404,6 +411,36 @@ function gridGlow(ctx: Ctx, s: Stage, theme: Theme, o: BackdropOpts, k: number) 
 }
 
 /** A dot pattern faded at the edges, drifting slowly, with a few dots brightening. */
+/** Out-of-focus lines of code scrolling slowly behind the words ("built-in safeguards", security, developer). */
+function code(ctx: Ctx, s: Stage, theme: Theme, o: BackdropOpts, k: number) {
+  const R = ramp();
+  const { W, H, u } = s;
+  const light = isLight(theme);
+  const g = layer(W, H, "code");
+  const r = rng(o.seed * 7919 + 11);
+  const lh = 34 * u;
+  const rows = Math.ceil(H / lh) + 3;
+  const scroll = (o.t * 14 * u) % lh;
+  for (let i = 0; i < rows; i++) {
+    const y = i * lh - scroll - lh;
+    let x = W * 0.06 + Math.floor(r() * 4) * 36 * u;
+    const parts = 1 + Math.floor(r() * 4);
+    for (let j = 0; j < parts && x < W * 0.94; j++) {
+      const w = (40 + r() * 220) * u;
+      const accent = r() < 0.14;
+      g.fillStyle = alpha(accent ? R.a : light ? R.ink : "#FFFFFF", accent ? 0.3 : light ? 0.13 + r() * 0.08 : 0.12);
+      D.rrect(g, x, y + lh * 0.3, w, lh * 0.38, lh * 0.12);
+      g.fill();
+      x += w + (14 + r() * 30) * u;
+    }
+  }
+  ctx.save();
+  ctx.globalAlpha *= k * clamp(o.t / 0.4);
+  ctx.filter = `blur(${(6 * u).toFixed(1)}px)`;
+  ctx.drawImage(g.canvas, 0, 0);
+  ctx.restore();
+}
+
 function dots(ctx: Ctx, s: Stage, theme: Theme, o: BackdropOpts, k: number) {
   const R = ramp();
   const { W, H, u } = s;
