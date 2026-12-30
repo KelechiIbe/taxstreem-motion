@@ -318,11 +318,11 @@ ${AUDIENCES.map((a) => `- ${a.id}: ${a.label}`).join("\n")}
 # Products
 ${PRODUCTS.map((p) => `- ${p.id}: ${p.label}${p.screens ? "" : " (no library screens yet: plan other visuals)"}`).join("\n")}
 
-# Templates
-${BLUEPRINTS.map((b) => `- ${b.id}: ${b.name}. ${b.bestFor}`).join("\n")}
+# Templates (each names the look it is built for; use that look unless the team asks for another)
+${BLUEPRINTS.map((b) => `- ${b.id}: ${b.name} (look ${b.look}). ${b.bestFor}`).join("\n")}
 
-# Looks
-${LOOKS.map((l) => `- ${l.id}`).join(", ")}
+# Looks (the id goes in the plan; the team may call a look by its name)
+${LOOKS.map((l) => `- ${l.id} (${l.name})`).join("\n")}
 
 # Output
 Call update_plan exactly once with your reply and the complete plan.`;
