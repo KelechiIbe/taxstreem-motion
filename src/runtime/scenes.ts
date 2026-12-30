@@ -1345,15 +1345,38 @@ const logoSting: Template = (c) => {
   const color = pal.markColor;
   // draw: the mark traces itself on, holds, then the scene fades to grey and black (Soft Launch close)
   if (p.mode === "draw") {
-    const mh = logoH * 1.6;
+    // with a call to action the whole lock-up sits higher, so the pill and the address fit under it
+    const hasCta = !!p.cta;
+    const pillH = (s.portrait ? 104 : 92) * u;
+    const mh = logoH * (hasCta ? 1.35 : 1.6);
     const mw = D.markWidth(mh);
+    const wmH = logoH * 0.55;
+    const stack = mh + (p.wordmark !== false ? 40 * u + wmH : 0) + (p.tagline ? 70 * u : 0) + (hasCta ? 70 * u + pillH + (p.url ? 70 * u : 0) : 0);
+    const top = hasCta ? s.safe.y + (s.safe.h - stack) * (s.portrait ? 0.44 : 0.5) : cy - mh / 2;
     const k = clamp((t - 0.15) / 1.1);
-    D.markDraw(ctx, cx - mw / 2, cy - mh / 2, mh, D.solid(color), ease.inOutCubic(k), Math.max(2, 5 * u));
+    D.markDraw(ctx, cx - mw / 2, top, mh, D.solid(color), ease.inOutCubic(k), Math.max(2, 5 * u));
+    let y = top + mh;
     if (p.wordmark !== false) {
       const wq = sp(t - 1.4, 0.7);
-      withFade(ctx, wq, 14 * u, () => D.logo(ctx, cx - lw / 2, cy + mh / 2 + 40 * u, logoH * 0.55, variant));
+      const wy = y + 40 * u;
+      withFade(ctx, wq, 14 * u, () => D.logo(ctx, cx - D.logoWidth(wmH) / 2, wy, wmH, variant));
+      y = wy + wmH;
     }
-    if (p.tagline) withFade(ctx, sp(t - 1.7, 0.8), 16 * u, () => D.text(ctx, str(p.tagline), cx, cy + mh / 2 + 40 * u + logoH * 0.55 + 70 * u, (s.portrait ? 40 : 38) * u, 400, pal.muted, "center", -0.005));
+    if (p.tagline) {
+      const ty = y + 70 * u;
+      withFade(ctx, sp(t - 1.7, 0.8), 16 * u, () => D.text(ctx, str(p.tagline), cx, ty, (s.portrait ? 40 : 38) * u, 400, pal.muted, "center", -0.005));
+      y = ty;
+    }
+    if (hasCta) {
+      // the call to action: a pill that settles in after the wordmark, the web address under it (as on the cta card)
+      const py = y + 60 * u;
+      const pq = sp(t - 1.85, 0.7, 0.18);
+      withFade(ctx, pq, 0, () => {
+        const pw = D.pill(ctx, cx, py, pillH, str(p.cta), pal.pillFill, pal.pillFg, { align: "center", glow: true, u, scale: 0.86 + 0.14 * pq });
+        if (p.shine !== false && pq > 0.95) FX.shine(ctx, cx - pw / 2, py, pw, pillH, (pillH / 2) * clamp(D.activeLook().radius * 1.6, 0.3, 1), t - 2.7, { period: 3.2, strength: 0.8 });
+      });
+      if (p.url) withFade(ctx, sp(t - 2.1, 0.7), 12 * u, () => D.text(ctx, str(p.url), cx, py + pillH + 62 * u, (s.portrait ? 36 : 32) * u, 500, pal.muted, "center", 0));
+    }
     outroFade(c);
     return;
   }

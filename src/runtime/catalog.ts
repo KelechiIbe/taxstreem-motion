@@ -133,7 +133,7 @@ steps: [{at, do, box?, target?, caption?, ...}] the timetable, at = seconds into
   {
     name: "logo",
     use: "Logo sting: the icon mark assembles, then the wordmark wipes in. Opener or final card.",
-    props: `tagline?: one short line (sentence case). mode?: "assemble" (default) | "draw" (the mark traces itself on as an outline, fills, then the wordmark fades in under it: the Soft Launch close). wordmark?: false hides the wordmark in draw mode. outro?: "grey" | "black" fades the last second down to grey, or to black, to end the film.`,
+    props: `tagline?: one short line (sentence case). mode?: "assemble" (default) | "draw" (the mark traces itself on as an outline, fills, then the wordmark fades in under it: the Soft Launch close). wordmark?: false hides the wordmark in draw mode. cta?: in draw mode, a button label under the logo ("Start now"); url?: the web address under it (app.taxstreem.com). Use them when the drawn logo is the final card, so the call to action reads as a button, not a small line. outro?: "grey" | "black" fades the last second down to grey, or to black, to end the film.`,
     example: { tagline: "Make taxes clearer for everyone." },
     seconds: [2, 3],
   },
