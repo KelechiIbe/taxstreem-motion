@@ -68,6 +68,21 @@ export function mediaIds(spec: VideoSpec): Set<string> {
     if (p.center && typeof p.center === "object") add(p.center.image);
     if (sc.type === "hub" || sc.type === "prompt") for (const key of ["items", "icons"]) if (Array.isArray(p[key])) p[key].forEach((it: any) => typeof it === "string" && add(it));
     if (Array.isArray(p.icons)) p.icons.forEach((it: any) => it && typeof it === "object" && add(it.image));
+    // any asset id anywhere else in the scene's settings: custom scenes keep theirs in props of their own making
+    // (shots[].image, clips[].media), and a template's nested media (story layers, say) shouldn't depend on this list
+    // keeping up. Ids inside custom code count too. Ids that match no asset are dropped by whoever loads the set.
+    const walk = (v: unknown, depth: number): void => {
+      if (depth > 6) return;
+      if (typeof v === "string") {
+        if (ASSET_ID.test(v)) add(v);
+      } else if (Array.isArray(v)) v.forEach((x) => walk(x, depth + 1));
+      else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) if (k !== "code") walk(x, depth + 1);
+    };
+    walk(p, 0);
+    if (typeof p.code === "string") for (const m of p.code.matchAll(ASSET_ID_G)) add(m[0]);
   }
   return ids;
 }
+
+const ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#full)?$/i;
+const ASSET_ID_G = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:#full)?/gi;
