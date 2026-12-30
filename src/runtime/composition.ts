@@ -5,7 +5,7 @@
 import * as D from "./draw";
 import * as FX from "./fx";
 import { type Ctx, type Stage } from "./draw";
-import { clamp, ease, hashString, spring } from "./lib";
+import { clamp, ease, hashString, lerp, spring } from "./lib";
 import { colorwayFor, getLook, type Colorway, type Look } from "./looks";
 import { TEMPLATES, type MediaFrame, type SceneCtx } from "./scenes";
 import { drawOverlay } from "./motionkit";
@@ -36,7 +36,7 @@ export interface Env {
   beats?: number[];
 }
 
-const TDUR: Record<TransitionKind, number> = { cut: 0, fade: 0.5, push: 0.7, "slide-up": 0.75, wipe: 0.9, zoom: 0.6, star: 0.85, mark: 0.85, stack: 0.85, blob: 0.9, whip: 0.42, through: 0.6, ink: 1.0, dissolve: 1.1 };
+const TDUR: Record<TransitionKind, number> = { cut: 0, fade: 0.5, push: 0.7, "slide-up": 0.75, wipe: 0.9, zoom: 0.6, star: 0.85, mark: 0.85, stack: 0.85, blob: 0.9, whip: 0.42, through: 0.6, ink: 1.0, dissolve: 1.1, blur: 0.45, caret: 0.6 };
 
 interface Phrase {
   start: number;
@@ -394,6 +394,62 @@ export class Composition {
         };
         smear(A, -dx * k, -dy * k);
         smear(B, dx * (1 - k), dy * (1 - k));
+        break;
+      }
+      case "blur": {
+        // defocus: the scene drifts forward out of focus while the next one pulls into focus (Soft Launch)
+        const ka = ease.inOutCubic(clamp(p / 0.65));
+        const kb = ease.outCubic(clamp((p - 0.2) / 0.8));
+        // an opaque base first: the outgoing scene sharp, then its defocused copy over it (nothing from the previous
+        // frame may show through while both scenes are part-transparent)
+        ctx.drawImage(A, 0, 0);
+        ctx.save();
+        ctx.globalAlpha = ka;
+        ctx.translate(W / 2, H / 2);
+        ctx.scale(1 + 0.05 * ka, 1 + 0.05 * ka);
+        if (ka > 0.02) ctx.filter = `blur(${(ka * 16 * u).toFixed(1)}px)`;
+        ctx.drawImage(A, -W / 2, -H / 2);
+        ctx.restore();
+        ctx.save();
+        ctx.globalAlpha = kb;
+        const sb = 1.06 - 0.06 * kb;
+        ctx.translate(W / 2, H / 2);
+        ctx.scale(sb, sb);
+        if (kb < 0.98) ctx.filter = `blur(${((1 - kb) * 16 * u).toFixed(1)}px)`;
+        ctx.drawImage(B, -W / 2, -H / 2);
+        ctx.restore();
+        break;
+      }
+      case "caret": {
+        // a tall text caret sweeps in from the side and reveals the next scene behind it
+        const k = ease.inOutCubic(clamp(p / 0.62));
+        const x = lerp(W + 30 * u, W / 2, k);
+        ctx.drawImage(A, 0, 0);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, 0, W - x, H);
+        ctx.clip();
+        ctx.drawImage(B, 0, 0);
+        ctx.restore();
+        const rest = clamp((p - 0.62) / 0.38);
+        if (rest > 0) {
+          ctx.save();
+          ctx.globalAlpha = ease.inOutCubic(rest);
+          ctx.drawImage(B, 0, 0);
+          ctx.restore();
+        }
+        const bw = Math.max(4, 16 * u);
+        const bh = H * (vertical ? 0.32 : 0.56);
+        const g = ctx.createLinearGradient(0, H / 2 - bh / 2, 0, H / 2 + bh / 2);
+        const accent = D.brandColors() ? D.BRAND.primary : this.colors.primary;
+        g.addColorStop(0, accent);
+        g.addColorStop(1, "#0A0A0A");
+        ctx.save();
+        ctx.globalAlpha = 1 - ease.inOutCubic(clamp((p - 0.75) / 0.25));
+        ctx.fillStyle = g;
+        D.rrect(ctx, x - bw / 2, H / 2 - bh / 2, bw, bh, bw / 3);
+        ctx.fill();
+        ctx.restore();
         break;
       }
       case "through": {

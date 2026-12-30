@@ -5,7 +5,7 @@
 import { clamp, hexToRgb, mixHex } from "./lib";
 import type { Theme, TransitionKind } from "./types";
 
-export type BgKind = "brand-soft" | "brand-dark" | "brand-gradient" | "plain" | "grid" | "dots" | "glass" | "mesh" | "neon" | "black" | "block" | "block-light" | "paper" | "ink" | "shapes";
+export type BgKind = "brand-soft" | "brand-dark" | "brand-gradient" | "plain" | "grid" | "dots" | "glass" | "mesh" | "neon" | "black" | "block" | "block-light" | "paper" | "ink" | "shapes" | "launch";
 export type Surface = "solid" | "glass" | "outline" | "flat" | "sticker";
 export type Entry = "rise" | "pop" | "blur" | "slide" | "type";
 
@@ -125,6 +125,26 @@ export const LOOKS: Look[] = [
     pattern: false,
     tilt: true,
     gradientText: true,
+  },
+  {
+    id: "launch",
+    name: "Soft Launch",
+    blurb: "A pale blue-white ground with drifting dot-matrix specks, calm Manrope type that blurs in word by word, selection corners and cursors, white cards with soft blue glows.",
+    bestFor: "Music-led product launches and AI feature films told mostly in type (the 2026 AI-assistant launch style), with footage and UI moments between the lines.",
+    fonts: { display: "Manrope", body: "Manrope", mono: "JetBrains Mono" },
+    type: { displayWeight: 500, headWeight: 600, tracking: -0.025, lineHeight: 1.06, scale: 1 },
+    colors: BRAND_COLORS,
+    defaultTheme: "light",
+    bg: { light: "launch", dark: "brand-dark", blue: "brand-gradient" },
+    surface: "solid",
+    radius: 1.3,
+    motion: { settle: 0.85, bounce: 0.06, stagger: 0.9, entry: "blur", transition: "blur" },
+    cursor: "hand",
+    glow: 0.85,
+    grain: 0,
+    pattern: true,
+    tilt: true,
+    gradientText: false,
   },
   {
     id: "neon",

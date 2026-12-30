@@ -5,7 +5,7 @@
 import * as D from "./draw";
 import * as FX from "./fx";
 import { type Ctx, type LaidWord, type Palette, type Stage, type TextLayout } from "./draw";
-import { clamp, ease, formatNumber, lerp, remap, rng, spring, springSteps, tween } from "./lib";
+import { clamp, ease, formatNumber, lerp, mixHex, remap, rng, spring, springSteps, tween } from "./lib";
 import type { Entry } from "./looks";
 import type { SceneSpec, Theme } from "./types";
 import { flow } from "./flow";
@@ -13,6 +13,7 @@ import { obituary, versus } from "./campaign";
 import { lottieScene, marquee, network, orbit } from "./motionkit";
 import { talk } from "./ugc";
 import { prop } from "./props";
+import { agents, cornerDots, depth, glyphArc, hub, inkCursor, prompt, select } from "./launch";
 import { story } from "./story";
 
 export interface MediaFrame {
@@ -1342,6 +1343,20 @@ const logoSting: Template = (c) => {
   const mp = sp(t - 0.1, 0.9);
   const variant = pal.logo === "dark" ? "brand" : "white";
   const color = pal.markColor;
+  // draw: the mark traces itself on, holds, then the scene fades to grey and black (Soft Launch close)
+  if (p.mode === "draw") {
+    const mh = logoH * 1.6;
+    const mw = D.markWidth(mh);
+    const k = clamp((t - 0.15) / 1.1);
+    D.markDraw(ctx, cx - mw / 2, cy - mh / 2, mh, D.solid(color), ease.inOutCubic(k), Math.max(2, 5 * u));
+    if (p.wordmark !== false) {
+      const wq = sp(t - 1.4, 0.7);
+      withFade(ctx, wq, 14 * u, () => D.logo(ctx, cx - lw / 2, cy + mh / 2 + 40 * u, logoH * 0.55, variant));
+    }
+    if (p.tagline) withFade(ctx, sp(t - 1.7, 0.8), 16 * u, () => D.text(ctx, str(p.tagline), cx, cy + mh / 2 + 40 * u + logoH * 0.55 + 70 * u, (s.portrait ? 40 : 38) * u, 400, pal.muted, "center", -0.005));
+    outroFade(c);
+    return;
+  }
   // phase 1: mark assembles at centre; phase 2: slides left as the wordmark wipes in
   const slide = ease.inOutQuart((t - 0.75) / 0.8);
   const markX = lerp(cx - markW / 2, cx - lw / 2, slide);
@@ -1363,7 +1378,26 @@ const logoSting: Template = (c) => {
   if (p.tagline) {
     withFade(ctx, sp(t - 1.4, 0.8), 16 * u, () => D.text(ctx, str(p.tagline), cx, cy + logoH + 46 * u, (s.portrait ? 40 : 38) * u, 400, pal.muted, "center", -0.005));
   }
+  outroFade(c);
 };
+
+/** outro: "black" or "grey" fades the end of a logo scene down, the last beat of a launch film. */
+function outroFade(c: SceneCtx) {
+  const { ctx, s, p, t, d } = c;
+  if (p.outro !== "black" && p.outro !== "grey") return;
+  const k = clamp((t - (d - 1.1)) / 0.5);
+  if (k <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = 0.55 * ease.inOutCubic(k);
+  ctx.fillStyle = "#8A8F98";
+  ctx.fillRect(0, 0, s.W, s.H);
+  if (p.outro === "black") {
+    ctx.globalAlpha = ease.inOutCubic(clamp((t - (d - 0.7)) / 0.5));
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, s.W, s.H);
+  }
+  ctx.restore();
+}
 
 // ---------------------------------------------------------------- media templates
 
@@ -1423,9 +1457,15 @@ const media: Template = (c) => {
   } else {
     scaleAbout(ctx, s.W / 2, s.H / 2, 1.04 - 0.04 * ep);
   }
+  // defocus: the shot pulls into focus as it arrives
+  const pull = p.defocus ? 1 - ease.outCubic(clamp(t / 0.7)) : 0;
+  if (pull > 0.02) ctx.filter = `blur(${(pull * 18 * u).toFixed(1)}px)`;
   drawMedia(c, ctx, id, p, box, { r: framed ? D.radius(34 * u) : 0, motion, k: ease.smooth(k), focus: p.focus, fit: p.fit });
+  ctx.filter = "none";
   if (!framed) scrim(ctx, s, overlay, position);
   ctx.restore();
+  if (Array.isArray(p.tags) && p.tags.length) mediaTags(c, p.tags, p.tagStyle === "light" ? "light" : "glass", p.tagsAt);
+  if (p.caption && typeof p.caption === "object") mediaCaption(c, p.caption);
   if (!hasText) return;
   const pal = framed ? c.pal : overlayPalette(c, overlay);
   const cc: SceneCtx = { ...c, pal };
@@ -1444,6 +1484,122 @@ const media: Template = (c) => {
         : s.safe.y + s.safe.h - blockH;
   headerBlock(cc, x, y, maxW, { kicker: p.kicker, title: p.headline, sub: p.sub, size, align, start: 0.35, highlight: arr(p.highlight) });
 };
+
+/** Glass labels over footage, stacked in the middle, each with crosshair corners and faint guide lines (Soft Launch). */
+function mediaTags(c: SceneCtx, tags: any[], style: "glass" | "light", at?: any) {
+  const { ctx, s, t } = c;
+  const u = s.u;
+  const list = tags.slice(0, 3).map((x: any) => (typeof x === "string" ? { text: x } : { text: str(x?.text), icon: str(x?.icon), at: x?.at }));
+  const h = (s.portrait ? 92 : 84) * u * (style === "light" ? 0.66 : 1);
+  const fs = h * 0.42;
+  const widths = list.map((x) => D.measure(ctx, x.text, fs, 500, -0.01, "body") + h * 0.9 + (x.icon && D.hasIcon(x.icon) ? fs * 1.4 : 0));
+  const W = Math.max(...widths);
+  const gap = 10 * u;
+  const total = list.length * h + (list.length - 1) * gap;
+  // tagsAt {x, y}: where the stack's centre sits, in fractions of the frame (keep it off faces)
+  const ax = Number.isFinite(+at?.x) ? clamp(+at.x) : 0.5;
+  const ay = Number.isFinite(+at?.y) ? clamp(+at.y) : s.portrait ? 0.5 : 0.44;
+  const x0 = clamp(s.W * ax - W / 2, s.safe.x, s.safe.x + s.safe.w - W);
+  const y0 = clamp(s.H * ay - total / 2, s.safe.y, s.safe.y + s.safe.h - total);
+  list.forEach((tag, i) => {
+    const at = tag.at !== undefined && Number.isFinite(+tag.at) ? +tag.at : 0.3 + i * 0.6;
+    const q = sp(t - at, 0.5);
+    if (q <= 0.01) return;
+    const y = y0 + i * (h + gap);
+    const w = style === "light" ? widths[i] : W;
+    const x = style === "light" ? x0 + W / 2 - w / 2 : x0;
+    ctx.save();
+    ctx.globalAlpha *= clamp(q * 1.5);
+    const bl = (1 - q) * 10 * u;
+    if (bl > 0.5) ctx.filter = `blur(${bl.toFixed(1)}px)`;
+    if (style === "glass") {
+      // guide lines through the corners, then the label
+      ctx.strokeStyle = "rgba(255,255,255,0.16)";
+      ctx.lineWidth = Math.max(1, u);
+      ctx.beginPath();
+      for (const yy of [y, y + h]) {
+        ctx.moveTo(0, yy);
+        ctx.lineTo(s.W, yy);
+      }
+      for (const xx of [x, x + w]) {
+        ctx.moveTo(xx, 0);
+        ctx.lineTo(xx, s.H);
+      }
+      ctx.stroke();
+      ctx.fillStyle = "rgba(28,30,36,0.5)";
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.lineWidth = Math.max(1.2, 1.6 * u);
+      const cr = 9 * u;
+      for (const [cx, cy] of [[x + w, y], [x, y + h], [x + w, y + h]] as const) {
+        ctx.beginPath();
+        ctx.moveTo(cx - cr, cy);
+        ctx.lineTo(cx + cr, cy);
+        ctx.moveTo(cx, cy - cr);
+        ctx.lineTo(cx, cy + cr);
+        ctx.stroke();
+      }
+    } else {
+      ctx.shadowColor = "rgba(0,0,0,0.25)";
+      ctx.shadowBlur = 16 * u;
+      D.rrect(ctx, x, y, w, h, h * 0.2);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+    }
+    let tx = x + h * 0.45;
+    if (tag.icon && D.hasIcon(tag.icon)) {
+      D.icon(ctx, tag.icon, tx, y + h / 2 - fs * 0.55, fs * 1.1, style === "glass" ? "#FFFFFF" : "#111318", 1, 2);
+      tx += fs * 1.4;
+    }
+    D.text(ctx, tag.text, tx, y + h / 2 + fs * 0.36, fs, 500, style === "glass" ? "#FFFFFF" : "#111318", "left", -0.01, "body");
+    ctx.restore();
+  });
+}
+
+/** A small label over a line typed in big white type, inside four corner dots (footage captions, Soft Launch). */
+function mediaCaption(c: SceneCtx, cap: any) {
+  const { ctx, s, t } = c;
+  const u = s.u;
+  const text = str(cap.text);
+  if (!text) return;
+  const at = Number.isFinite(+cap.at) ? +cap.at : 0.25;
+  const fs = (s.portrait ? 64 : 58) * u;
+  const full = D.measure(ctx, text, fs, 600, -0.02, "display");
+  // left in 16:9 and 1:1, centred in 9:16; low enough to clear a face in the upper middle (cap.y moves it)
+  const x = s.portrait ? s.W / 2 - Math.min(full, s.safe.w) / 2 : s.landscape ? s.W * 0.18 : s.safe.x + s.safe.w * 0.04;
+  const y = s.H * (Number.isFinite(+cap.y) ? clamp(+cap.y, 0.2, 0.9) : s.portrait ? 0.68 : s.square ? 0.64 : 0.5);
+  const n = Math.max(0, Math.min(text.length, Math.floor((t - at - 0.3) * 22)));
+  const q = sp(t - at, 0.5);
+  if (q <= 0.01) return;
+  ctx.save();
+  ctx.globalAlpha *= clamp(q * 1.5);
+  const pad = fs * 0.6;
+  const box = { x: x - pad, y: y - fs * 1.75, w: full + pad * 2, h: fs * 2.45 };
+  // a soft dark pool behind the words so they read over busy footage
+  const cxs = box.x + box.w / 2;
+  const cys = box.y + box.h / 2;
+  const rad = Math.max(box.w, box.h) * 0.85;
+  const pool = ctx.createRadialGradient(cxs, cys, 0, cxs, cys, rad);
+  pool.addColorStop(0, "rgba(6,8,12,0.5)");
+  pool.addColorStop(0.55, "rgba(6,8,12,0.28)");
+  pool.addColorStop(1, "rgba(6,8,12,0)");
+  ctx.save();
+  ctx.translate(cxs, cys);
+  ctx.scale(1, box.h * 1.6 / (rad * 2));
+  ctx.translate(-cxs, -cys);
+  ctx.fillStyle = pool;
+  ctx.fillRect(cxs - rad, cys - rad, rad * 2, rad * 2);
+  ctx.restore();
+  cornerDots(ctx, box, Math.max(2.5, 3.5 * u), "rgba(255,255,255,0.92)", 1);
+  if (cap.label) {
+    const ls = fs * 0.44;
+    D.icon(ctx, D.hasIcon(str(cap.icon)) ? str(cap.icon) : "send", x, y - fs * 1.18 - ls * 0.8, ls * 1.05, "#FFFFFF", 1, 2);
+    D.text(ctx, str(cap.label), x + ls * 1.4, y - fs * 1.18, ls, 500, "rgba(255,255,255,0.9)", "left", -0.01, "body");
+  }
+  D.text(ctx, text.slice(0, n), x, y, fs, 600, "#FFFFFF", "left", -0.02, "display");
+  ctx.restore();
+}
 
 /** Media on one side, text on the other (stacked in 9:16). */
 const split: Template = (c) => {
@@ -2202,6 +2358,188 @@ const UI_KINDS: Record<string, UIKind> = {
       }
     },
   },
+  choices: {
+    // a grid of option buttons; a hand presses one and it fills with the accent (Soft Launch time picker)
+    height: (c) => {
+      const n = Math.min(6, Math.max(2, arr(c.p.items).length));
+      const cols = clamp(Math.round(+c.p.columns || 2), 1, 3);
+      const rows = Math.ceil(n / cols);
+      const bh = (c.s.portrait ? 120 : 104) * c.s.u;
+      return (c.p.heading ? 110 : 40) * c.s.u + rows * bh + (rows - 1) * 20 * c.s.u + (c.p.cta ? 150 : 40) * c.s.u;
+    },
+    draw(c, box, start) {
+      const { ctx, s, p, pal, t } = c;
+      const u = s.u;
+      const items = arr<any>(p.items).slice(0, 6).map((x) => (typeof x === "string" ? { label: x } : { label: str(x?.label), icon: str(x?.icon) }));
+      const n = Math.max(1, items.length);
+      const cols = clamp(Math.round(+p.columns || 2), 1, 3);
+      const rows = Math.ceil(n / cols);
+      const bh = (s.portrait ? 120 : 104) * u;
+      const gap = 20 * u;
+      const pad = 40 * u;
+      const head = p.heading ? 110 * u : 40 * u;
+      const bw = (box.w - pad * 2 - gap * (cols - 1)) / cols;
+      const sel = clamp(Math.round(+p.selected || 0), 0, n - 1);
+      const q = sp(t - start, 0.8);
+      if (q <= 0.001) return;
+      ctx.save();
+      ctx.globalAlpha *= clamp(q * 1.4);
+      ctx.translate(0, (1 - q) * 40 * u);
+      D.card(ctx, box.x, box.y, box.w, box.h, 36 * u, pal.card, u, { elevation: 1.1, border: pal.cardBorder });
+      const ts = (s.portrait ? 34 : 30) * u;
+      if (p.heading) D.text(ctx, str(p.heading), box.x + pad, box.y + 72 * u, ts * 1.05, 600, pal.cardFg, "left", -0.01, "head");
+      const pressAt = start + (Number.isFinite(+p.pressAt) ? +p.pressAt : 1.1);
+      const press = clamp((t - pressAt) / 0.18);
+      const release = clamp((t - pressAt - 0.2) / 0.25);
+      const bx = (i: number) => box.x + pad + (i % cols) * (bw + gap);
+      const by = (i: number) => box.y + head + Math.floor(i / cols) * (bh + gap);
+      items.forEach((it, i) => {
+        const iq = sp(t - start - 0.2 - i * 0.07, 0.5);
+        const on = i === sel && press >= 1;
+        const sc = i === sel ? 1 - 0.05 * press * (1 - release) : 1;
+        ctx.save();
+        ctx.globalAlpha *= clamp(iq * 1.5);
+        const cx = bx(i) + bw / 2;
+        const cy = by(i) + bh / 2;
+        ctx.translate(cx, cy);
+        ctx.scale(sc, sc);
+        D.rrect(ctx, -bw / 2, -bh / 2, bw, bh, 22 * u * D.activeLook().radius);
+        ctx.fillStyle = on ? D.paint(ctx, pal.accent, -bw / 2, 0, bw / 2, 0) : pal.tint;
+        ctx.fill();
+        let tw = D.measure(ctx, it.label, ts, 500, -0.01, "body");
+        const hasI = !!(it.icon && D.hasIcon(it.icon));
+        if (hasI) tw += ts * 1.5;
+        let tx = -tw / 2;
+        const col = on ? pal.onAccent : pal.cardFg;
+        if (hasI) {
+          D.icon(ctx, it.icon, tx, -ts * 0.55, ts * 1.1, col, 1, 2);
+          tx += ts * 1.5;
+        }
+        D.text(ctx, it.label, tx, ts * 0.36, ts, on ? 600 : 500, col, "left", -0.01, "body");
+        ctx.restore();
+      });
+      if (p.cta) {
+        const cq = sp(t - pressAt - 0.35, 0.6);
+        const ch = 96 * u;
+        const cy = box.y + head + rows * bh + (rows - 1) * gap + 30 * u;
+        withFade(ctx, cq, 12 * u, () => {
+          D.rrect(ctx, box.x + pad, cy, box.w - pad * 2, ch, ch / 2);
+          ctx.fillStyle = D.solid(pal.cardFg);
+          ctx.fill();
+          D.text(ctx, str(p.cta), s.W / 2, cy + ch / 2 + ts * 0.36, ts, 600, pal.card, "center", -0.01, "body");
+        });
+      }
+      // the hand glides in, presses and lifts
+      const hq = sp(t - start - 0.35, 0.7);
+      const hx = lerp(box.x + box.w + 60 * u, bx(sel) + bw * 0.62, hq);
+      const hy = lerp(box.y + box.h + 80 * u, by(sel) + bh * 0.55, hq) + press * (1 - release) * 6 * u;
+      D.cursor(ctx, hx, hy, 64 * u, clamp(hq * 1.5) * (1 - clamp((t - pressAt - 0.9) / 0.4)), "hand");
+      ctx.restore();
+    },
+  },
+  slider: {
+    // a range slider: the hand drags a knob, the value counts and the track fills (Soft Launch spending limit)
+    height: (c) => ((c.p.heading ? 120 : 50) + 200 + (arr(c.p.chips).length ? 110 : 0) + (c.p.note ? 60 : 0)) * c.s.u,
+    draw(c, box, start) {
+      const { ctx, s, p, pal, t } = c;
+      const u = s.u;
+      const min = Number.isFinite(+p.min) ? +p.min : 0;
+      const max = Number.isFinite(+p.max) && +p.max > min ? +p.max : min + 100;
+      const two = Array.isArray(p.from) || Array.isArray(p.to);
+      const from = (Array.isArray(p.from) ? p.from : [two ? min : min, Number.isFinite(+p.from) ? +p.from : min]).map(Number);
+      const to = (Array.isArray(p.to) ? p.to : [from[0], Number.isFinite(+p.to) ? +p.to : max]).map(Number);
+      const prefix = str(p.prefix);
+      const suffix = str(p.suffix);
+      const pad = 44 * u;
+      const head = p.heading ? 120 * u : 50 * u;
+      const q = sp(t - start, 0.8);
+      if (q <= 0.001) return;
+      ctx.save();
+      ctx.globalAlpha *= clamp(q * 1.4);
+      ctx.translate(0, (1 - q) * 40 * u);
+      D.card(ctx, box.x, box.y, box.w, box.h, 36 * u, pal.card, u, { elevation: 1.1, border: pal.cardBorder });
+      const ts = (s.portrait ? 34 : 30) * u;
+      if (p.heading) {
+        D.text(ctx, str(p.heading), box.x + pad, box.y + 76 * u, ts * 1.1, 600, pal.cardFg, "left", -0.01, "head");
+        if (p.done) {
+          const dq = clamp((t - start - 2.2) / 0.3);
+          if (dq > 0) D.icon(ctx, "circle-check", box.x + box.w - pad - ts * 1.2, box.y + 76 * u - ts * 0.95, ts * 1.2, "#22C55E", dq, 2.2);
+        }
+      }
+      // the drag: one move for the high knob, then an optional nudge for the low one
+      const k = ease.inOutCubic(clamp((t - start - 0.9) / 1.0));
+      const lo = lerp(from[0], to[0], two ? ease.inOutCubic(clamp((t - start - 1.9) / 0.6)) : 0);
+      const hi = lerp(from[1], to[1], k);
+      const trackY = box.y + head + 110 * u;
+      const tx0 = box.x + pad + 20 * u;
+      const tx1 = box.x + box.w - pad - 20 * u;
+      const xOf = (v: number) => lerp(tx0, tx1, clamp((v - min) / (max - min)));
+      const th = 10 * u;
+      D.rrect(ctx, tx0, trackY - th / 2, tx1 - tx0, th, th / 2);
+      ctx.fillStyle = pal.tint;
+      ctx.fill();
+      D.rrect(ctx, xOf(lo), trackY - th / 2, Math.max(th, xOf(hi) - xOf(lo)), th, th / 2);
+      ctx.fillStyle = D.paint(ctx, pal.accent, tx0, 0, tx1, 0);
+      ctx.fill();
+      const fmt = (v: number) => `${prefix}${formatNumber(Math.round(v))}${suffix}`;
+      const knob = (x: number, v: number, active: boolean) => {
+        const r = 22 * u * (active ? 1 + 0.12 * Math.sin(Math.PI * k) : 1);
+        ctx.save();
+        ctx.shadowColor = "rgba(15,23,42,0.22)";
+        ctx.shadowBlur = 12 * u;
+        ctx.beginPath();
+        ctx.arc(x, trackY, r, 0, Math.PI * 2);
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fill();
+        ctx.restore();
+        ctx.lineWidth = 3 * u;
+        ctx.strokeStyle = D.solid(pal.accent);
+        ctx.beginPath();
+        ctx.arc(x, trackY, r, 0, Math.PI * 2);
+        ctx.stroke();
+        // the value rides above the knob
+        const vs = ts * 0.95;
+        const label = fmt(v);
+        const lw = D.measure(ctx, label, vs, 600, -0.01, "body") + 30 * u;
+        const ly = trackY - 74 * u;
+        D.rrect(ctx, x - lw / 2, ly - vs * 0.95, lw, vs * 1.6, vs * 0.5);
+        ctx.fillStyle = active ? D.solid(pal.cardFg) : pal.tint;
+        ctx.fill();
+        D.text(ctx, label, x, ly + vs * 0.2, vs, 600, active ? pal.card : pal.cardFg, "center", -0.01, "body");
+      };
+      if (two) knob(xOf(lo), lo, false);
+      knob(xOf(hi), hi, true);
+      D.text(ctx, fmt(min), tx0, trackY + 64 * u, ts * 0.8, 500, pal.cardMuted, "left", 0, "body");
+      D.text(ctx, fmt(max), tx1, trackY + 64 * u, ts * 0.8, 500, pal.cardMuted, "right", 0, "body");
+      const chips = arr<any>(p.chips).slice(0, 4).map((x) => str(typeof x === "string" ? x : x?.label));
+      if (chips.length) {
+        let cx = box.x + pad;
+        const cy = trackY + 110 * u;
+        const ch = 64 * u;
+        chips.forEach((label, i) => {
+          const cq = sp(t - start - 0.4 - i * 0.08, 0.5);
+          const cw = D.measure(ctx, label, ts * 0.8, 500, 0, "body") + 44 * u;
+          if (cx + cw > box.x + box.w - pad) return;
+          ctx.save();
+          ctx.globalAlpha *= clamp(cq * 1.5);
+          D.rrect(ctx, cx, cy, cw, ch, ch / 2);
+          ctx.strokeStyle = pal.faint;
+          ctx.lineWidth = Math.max(1, 1.5 * u);
+          ctx.stroke();
+          D.text(ctx, label, cx + cw / 2, cy + ch / 2 + ts * 0.28, ts * 0.8, 500, pal.cardFg, "center", 0, "body");
+          ctx.restore();
+          cx += cw + 14 * u;
+        });
+      }
+      if (p.note) D.text(ctx, str(p.note), box.x + pad, box.y + box.h - 34 * u, ts * 0.78, 500, pal.cardMuted, "left", 0, "body");
+      // the hand rides the high knob
+      const hq = sp(t - start - 0.35, 0.6);
+      const hx = lerp(box.x + box.w + 60 * u, xOf(hi) + 4 * u, hq);
+      const hy = lerp(box.y + box.h + 80 * u, trackY + 6 * u, hq);
+      D.cursor(ctx, hx, hy, 64 * u, clamp(hq * 1.5) * (1 - clamp((t - start - 2.4) / 0.4)), "hand");
+      ctx.restore();
+    },
+  },
   toggles: {
     height: (c) => Math.min(6, Math.max(1, arr(c.p.items).length)) * (c.s.portrait ? 150 : 124) * c.s.u + 30 * c.s.u,
     draw(c, box, start) {
@@ -2458,22 +2796,25 @@ function forgiving(ctx: Ctx): Ctx {
 // the camera lives on details, states change in place, and beats grow out of each other.
 
 interface Tok {
-  kind: "word" | "icon" | "chip" | "image" | "logo";
+  kind: "word" | "icon" | "chip" | "image" | "logo" | "dot" | "cutout";
   text: string;
   accent: boolean;
+  /** ~word~: flickers between a script italic and the display face before it settles (Soft Launch). */
+  flick?: boolean;
 }
 
-/** "Meet your {chip:+ New} *designer*." → tokens. *words* are the accent; {icon:name}, {chip:Label}, {image:assetId}, {logo}. */
+/** "Meet your {chip:+ New} *designer*." → tokens. *words* are the accent; ~word~ flickers fonts; {icon:name}, {chip:Label}, {image:assetId}, {cutout:assetId}, {dot}, {logo}. */
 function toks(src: string, highlight: string[] = []): Tok[] {
   const out: Tok[] = [];
   const hl = new Set(highlight.map((h) => h.toLowerCase().replace(/[^\p{L}\p{N}₦%]+/gu, "")));
-  const re = /\{(icon|chip|image|logo)(?::([^}]*))?\}|\*([^*]+)\*|(\S+)/gu;
+  const re = /\{(icon|chip|image|logo|dot|cutout)(?::([^}]*))?\}|\*([^*]+)\*|~([^~]+)~|(\S+)/gu;
   let m: RegExpExecArray | null;
   while ((m = re.exec(src))) {
     if (m[1]) out.push({ kind: m[1] as Tok["kind"], text: (m[2] ?? "").trim(), accent: false });
     else if (m[3]) for (const w of m[3].split(/\s+/).filter(Boolean)) out.push({ kind: "word", text: w, accent: true });
+    else if (m[4]) for (const w of m[4].split(/\s+/).filter(Boolean)) out.push({ kind: "word", text: w, accent: true, flick: true });
     else {
-      const w = m[4];
+      const w = m[5];
       const prev = out[out.length - 1];
       // punctuation after an accent or an object sticks to it
       if (/^[.,!?;:…)]+$/u.test(w) && prev && prev.kind === "word") prev.text += w;
@@ -2507,8 +2848,20 @@ function tokWidth(c: SceneCtx, t: Tok, size: number, weight: number): number {
   if (t.kind === "icon") return size * 0.95;
   if (t.kind === "logo") return D.markWidth(size * 0.82);
   if (t.kind === "image") return size * 1.75;
+  if (t.kind === "dot") return size * 0.34;
+  if (t.kind === "cutout") return cutoutBox(c, t.text, size).w;
   const h = size * 0.82;
   return h * 1.45 + D.measure(ctx, t.text || "New", h * 0.46, 500, -0.01, D.activeLook().type.upper ? "head" : "body");
+}
+
+/** The box a cut-out object takes in a line: about two letters tall, as wide as its own shape asks (capped). */
+function cutoutBox(c: SceneCtx, id: string, size: number): { w: number; h: number } {
+  const img = c.image(id);
+  const maxH = size * 1.9;
+  const maxW = size * 2.6;
+  if (!img) return { w: size * 1.7, h: size * 1.5 };
+  const sc = Math.min(maxW / img.width, maxH / img.height);
+  return { w: img.width * sc, h: img.height * sc };
 }
 
 /** Lays tokens out in centred (or left) lines, shrinking until they fit. Positions are relative to each line's left edge. */
@@ -2548,7 +2901,47 @@ function layBlock(c: SceneCtx, tk: Tok[], size: number, maxW: number, maxLines: 
 function drawTok(c: SceneCtx, t: Tok, x: number, y: number, size: number, color: string, weight = 500, since = c.t) {
   const { ctx, pal, s } = c;
   const u = s.u;
-  if (t.kind === "word") {
+  if (t.kind === "word" && t.flick) {
+    // flickers between a script italic and the display face, then settles on the display face
+    const k = Math.floor(Math.max(0, since) / 0.16);
+    const script = since < 1.05 && k % 2 === 0;
+    if (script) {
+      ctx.save();
+      ctx.font = `italic 400 ${(size * 1.06).toFixed(1)}px "Instrument Serif", Georgia, serif`;
+      (ctx as any).letterSpacing = "0px";
+      ctx.fillStyle = D.paint(ctx, color, x, y - size, x + size * 3, y);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(t.text, x, y);
+      ctx.restore();
+    } else D.text(ctx, t.text, x, y, size, weight, color, "left", -0.02, ROLE);
+  } else if (t.kind === "dot") {
+    // a full stop that arrives big and settles into a bullet that leads the line
+    const k = sp(since, 0.6);
+    const r = size * 0.12 * lerp(3.2, 1, k);
+    ctx.fillStyle = D.solid(pal.fg);
+    ctx.beginPath();
+    ctx.arc(x + size * 0.14, y - size * 0.3, r, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (t.kind === "cutout") {
+    // a picture with a transparent background standing among the words, bobbing gently
+    const img = c.image(t.text);
+    if (!img) {
+      c.warn(`Scene "${c.scene.id}": cutout "${t.text}" isn't uploaded yet.`);
+      return;
+    }
+    const { w, h } = cutoutBox(c, t.text, size);
+    const bob = Math.sin(since * 2.4) * size * 0.04;
+    const tilt = Math.sin(since * 1.7) * 0.035;
+    ctx.save();
+    ctx.translate(x + w / 2, y - size * 0.35 + bob);
+    ctx.rotate(tilt);
+    ctx.shadowColor = "rgba(10,20,40,0.3)";
+    ctx.shadowBlur = 30 * u;
+    ctx.shadowOffsetY = 16 * u;
+    ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  } else if (t.kind === "word") {
     if (!t.accent) D.text(ctx, t.text, x, y, size, weight, color, "left", -0.02, ROLE);
     else {
       // accent words take the scene's text effect (fx.ts)
@@ -2640,7 +3033,7 @@ const sentence: Template = (c) => {
   const n = beats.length;
   const span = Math.max(0.5, (d - 0.3) / n);
   const ats = beats.map((b, i) => (b.at !== undefined && Number.isFinite(+b.at) ? +b.at : 0.15 + i * span));
-  const big = p.size === "m" ? 0.52 : p.size === "l" ? 0.74 : 1;
+  const big = p.size === "s" ? 0.38 : p.size === "m" ? 0.52 : p.size === "l" ? 0.74 : 1;
   const size0 = (s.portrait ? 150 : s.landscape ? 150 : 128) * u * big * (mode === "dolly" ? 1.08 : 1);
   const align: "left" | "center" = p.align === "left" ? "left" : "center";
   if (p.media) {
@@ -2881,6 +3274,11 @@ const sentence: Template = (c) => {
     if (q <= 0.001) continue;
     const { x, y } = pos[it.i];
     let color = it.accent ? acc : fg;
+    // settle: the accent lands blue and eases to ink once the word has arrived (Soft Launch)
+    if (p.settle && it.accent && it.kind === "word") {
+      const k = clamp((tau - it.i * st - 0.75) / 0.5);
+      if (k > 0) color = mixHex(D.solid(acc), D.solid(fg), ease.inOutCubic(k));
+    }
     ctx.save();
     ctx.globalAlpha *= clamp(q * 1.5) * (it.accent || !col.dimAlpha ? 1 : col.dimAlpha);
     const bl = (1 - clamp(q)) * blk.size * 0.16;
@@ -2915,11 +3313,45 @@ const sentence: Template = (c) => {
       ctx.translate(x + it.w / 2, y - blk.size * 0.3);
       ctx.scale(sc, sc);
       ctx.translate(-(x + it.w / 2), -(y - blk.size * 0.3));
-      drawTok(cc, it, x, y + dy, blk.size, color);
+      // the Soft Launch tokens keep their own clock from when they start landing (the flicker, the shrinking dot, a
+      // bobbing cut-out); everything else stays on scene time, as existing videos were made
+      const ownClock = it.flick || it.kind === "dot" || it.kind === "cutout";
+      drawTok(cc, it, x, y + dy, blk.size, color, 500, ownClock ? tau - it.i * st : cc.t);
     }
     ctx.restore();
   }
   if (bracketed) ctx.restore();
+  // selection corners, an ink cursor and flying code glyphs around the line (Soft Launch)
+  if (p.frame || p.cursor || p.glyphs) {
+    const lefts = blk.lines.map((_, ln) => (align === "center" ? s.W / 2 - lineW[ln] / 2 : s.safe.x));
+    const x0 = Math.min(...lefts);
+    const x1 = Math.max(...lefts.map((l, ln) => l + lineW[ln]));
+    const padX = blk.size * 0.55;
+    const padY = blk.size * 0.38;
+    const box = { x: x0 - padX, y: top - padY, w: x1 - x0 + padX * 2, h: blk.height + padY * 2 - blk.size * 0.12 };
+    const fa = clamp(qOf[0] * 1.4) * (1 - out);
+    if (p.frame) cornerDots(ctx, box, Math.max(2, blk.size * 0.05), D.solid(palT.muted), fa);
+    if (p.cursor) {
+      const cq = sp(tau - 0.35 - tk.length * st, 0.7);
+      const press = 1 - 0.12 * Math.sin(Math.PI * clamp((tau - 0.9 - tk.length * st) / 0.25));
+      const cs = Math.max(18 * u, blk.size * 0.5) * press;
+      const cxp = box.x + box.w * 0.58;
+      const cyp = box.y + box.h + blk.size * 0.25 + (1 - cq) * blk.size * 1.2;
+      // the cursor arrives inside a small selection square, turning upright as it settles
+      const sq = cs * 1.5;
+      ctx.save();
+      ctx.globalAlpha *= clamp(cq * 1.5) * (1 - out);
+      ctx.translate(cxp, cyp);
+      ctx.rotate((1 - cq) * -0.5);
+      ctx.strokeStyle = D.solid(palT.faint);
+      ctx.lineWidth = Math.max(1, 1.4 * u);
+      D.rrect(ctx, -sq * 0.3, -sq * 0.25, sq, sq, sq * 0.18);
+      ctx.stroke();
+      inkCursor(ctx, 0, 0, cs, D.solid(fg));
+      ctx.restore();
+    }
+    if (p.glyphs) glyphArc(ctx, s.W / 2, top + blk.height / 2, Math.max(box.w * 0.75, s.safe.w * 0.32), Math.max(blk.size * 2.6, s.safe.h * 0.24), blk.size * 0.9, tau, seed + i, D.solid(fg), D.solid(acc), D.solid(palT.muted));
+  }
   // sparkles twinkle by the accent words (v02)
   if (p.sparkles) {
     blk.items
@@ -3719,6 +4151,11 @@ export const TEMPLATES: Record<string, Template> = {
   flow,
   story,
   prop,
+  prompt,
+  hub,
+  depth,
+  select,
+  agents,
   obituary,
   versus,
   network,

@@ -23,6 +23,7 @@ export const SFX_KIT: Record<string, KitCue> = {
   rise: { prompt: "A short, soft swelling riser into a reveal, smooth and understated, no drums", seconds: 1.2 },
   swell: { prompt: "A deep, warm cinematic swell that blooms slowly and fades, for the turning point of a story, soft strings and air, no drums", seconds: 2.5 },
   brush: { prompt: "A soft ink brush stroke sweeping across rough paper, gentle and close, a single stroke", seconds: 0.9 },
+  boom: { prompt: "A deep, soft sub-bass boom for the opening of a product launch film, clean and round, short tail, no distortion", seconds: 1.4 },
 };
 
 export const SFX_CUES = Object.keys(SFX_KIT);
@@ -77,6 +78,8 @@ export function sfxPlan(spec: VideoSpec, timings: SceneTiming[], defaultTransiti
         else if (kind === "fade") add(s0, "swish", 0.18);
         else if (kind === "ink") add(s0 - 0.05, "brush", 0.4);
         else if (kind === "dissolve") add(s0, "swish", 0.12);
+        else if (kind === "blur") add(s0 - 0.08, "swish", 0.3);
+        else if (kind === "caret") add(s0 - 0.1, "whoosh", 0.4);
       }
       // what happens inside it
       if (sc.type === "flow") {
@@ -110,7 +113,36 @@ export function sfxPlan(spec: VideoSpec, timings: SceneTiming[], defaultTransiti
       }
       if (sc.type === "stat") add(s0 + 0.45, "tick", 0.24, 1.2);
       if (sc.type === "story" && p.beat === "turn") add(s0 + 0.1, "swell", 0.4);
-      if (sc.type === "logo") add(s0 + 0.15, "shimmer", 0.55);
+      if (sc.type === "logo") {
+        if (p.mode === "draw") add(s0 + 0.15, "brush", 0.35);
+        add(s0 + (p.mode === "draw" ? 0.9 : 0.15), "shimmer", 0.55);
+      }
+      // Soft Launch templates (launch.ts): foley for every UI action, kept under the music
+      if (sc.type === "prompt") {
+        const text = String(p.text ?? "");
+        const rate = num(p.rate, 13);
+        add(s0 + 0.25, "keys", 0.3, Math.min(tm.duration - 0.4, 0.4 + text.length / rate));
+        if (Array.isArray(p.icons) && p.icons.length) add(s0 + num(p.burstAt, Math.min(tm.duration - 0.6, 0.9 + text.length / rate)), "pop", 0.4);
+      }
+      if (sc.type === "hub") {
+        add(s0 + 0.35, "rise", 0.18);
+        (Array.isArray(p.bubbles) ? p.bubbles.slice(0, 4) : []).forEach((b: any, k: number) => add(s0 + num(b?.at, 0.7 + k * 0.55), "pop", 0.32));
+      }
+      if (sc.type === "select") {
+        add(s0 + 0.85, "tap", 0.4);
+        if (p.to) add(s0 + 1.85, "pop", 0.3);
+      }
+      if (sc.type === "agents") {
+        const n = Math.min(3, Math.max(1, Array.isArray(p.agents) ? p.agents.length : 3));
+        for (let k = 0; k < n; k++) for (let j = 1; j <= 3; j++) add(s0 + 0.5 + k * 0.2 + (1.1 + k * 0.17) * (j - 1) + (1.1 + k * 0.17) * 0.6, "tap", 0.22);
+      }
+      if (sc.type === "depth") add(s0 + num(p.settleAt, tm.duration * 0.5), "swish", 0.3);
+      if (sc.type === "ui") {
+        const st = p.title || p.kicker ? 0.6 : 0.15;
+        if (p.kind === "choices") add(s0 + st + num(p.pressAt, 1.1), "tap", 0.45);
+        if (p.kind === "slider") add(s0 + st + 0.9, "tick", 0.2, 1.0);
+      }
+      if (sc.type === "sentence" && (p.cursor || p.frame)) add(s0 + 0.9, "tap", 0.3);
       if (sc.type === "lottie") add(s0 + num(p.at, 0.15), "pop", 0.4);
       if (sc.type === "network" || sc.type === "orbit") add(s0 + 0.3, "rise", 0.2);
       if (sc.type === "cta" && p.click) add(s0 + 1.6, "tap", 0.5);

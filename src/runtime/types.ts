@@ -3,7 +3,7 @@
 
 export type Format = "9:16" | "1:1" | "16:9";
 export type Theme = "light" | "dark" | "blue";
-export type TransitionKind = "cut" | "fade" | "push" | "slide-up" | "wipe" | "zoom" | "star" | "mark" | "stack" | "blob" | "whip" | "through" | "ink" | "dissolve";
+export type TransitionKind = "cut" | "fade" | "push" | "slide-up" | "wipe" | "zoom" | "star" | "mark" | "stack" | "blob" | "whip" | "through" | "ink" | "dissolve" | "blur" | "caret";
 
 /**
  * The illustration bible of an illustrated story: one art style and the look of each recurring character, written
